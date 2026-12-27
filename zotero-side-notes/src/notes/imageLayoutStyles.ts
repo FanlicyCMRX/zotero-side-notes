@@ -347,11 +347,25 @@ export const IMAGE_LAYOUT_CSS = `
   white-space: nowrap;
 }
 
+.zsn-img-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.zsn-img-section-head .zsn-img-pop-label {
+  margin-bottom: 0;
+}
+.zsn-img-size-meta {
+  font: 500 11px/1.2 ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #71717a;
+}
 .zsn-img-size-presets {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 4px;
-  margin-bottom: 6px;
 }
 .zsn-img-size-chip {
   appearance: none;
@@ -378,43 +392,6 @@ export const IMAGE_LAYOUT_CSS = `
   border-color: #27272a;
   color: #ffffff;
 }
-.zsn-img-size-input-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.zsn-img-size-label {
-  font-size: 11px;
-  color: #52525b;
-  flex-shrink: 0;
-}
-.zsn-img-width-input {
-  box-sizing: border-box;
-  width: 68px;
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid rgba(24, 24, 27, 0.16);
-  background: rgba(255, 255, 255, 0.92);
-  color: #18181b;
-  font: 500 11px/1 ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
-  outline: none;
-  transition: border-color 110ms ease, box-shadow 110ms ease;
-}
-.zsn-img-width-input:focus {
-  border-color: #3f3f46;
-  box-shadow: 0 0 0 2px rgba(39, 39, 42, 0.12);
-}
-.zsn-img-size-unit {
-  font-size: 10.5px;
-  color: #71717a;
-}
-.zsn-img-size-ratio {
-  margin-left: auto;
-  font: 500 10.5px/1 ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
-  color: #71717a;
-}
-
 .zsn-img-pop-foot {
   display: flex;
   align-items: center;
@@ -510,11 +487,9 @@ export const IMAGE_LAYOUT_CSS = `
     border-color: rgba(255, 255, 255, 0.09);
   }
   .zsn-img-pop-label,
-  .zsn-img-size-unit,
-  .zsn-img-size-ratio {
+  .zsn-img-size-meta {
     color: #a1a1aa;
   }
-  .zsn-img-size-label { color: #d4d4d8; }
   .zsn-img-mode-btn,
   .zsn-img-size-chip,
   .zsn-img-foot-btn {
@@ -535,15 +510,6 @@ export const IMAGE_LAYOUT_CSS = `
     background: #f4f4f5 !important;
     border-color: #f4f4f5;
     color: #18181b;
-  }
-  .zsn-img-width-input {
-    background: rgba(24, 24, 27, 0.85);
-    border-color: rgba(255, 255, 255, 0.16);
-    color: #f4f4f5;
-  }
-  .zsn-img-width-input:focus {
-    border-color: #e4e4e7;
-    box-shadow: 0 0 0 2px rgba(244, 244, 245, 0.16);
   }
 }
 `;

@@ -1,8 +1,8 @@
-import { PREF_BRANCH, type BindingState, type CustomCodeGrammar, type FloatRect } from "./types";
+import { PREF_BRANCH, type BindingState, type CustomCodeGrammar, type FloatRect, type SideNotesPrefs } from "./types";
 import { PANE_DEFAULT_WIDTH } from "./utils";
 
 const env = globalThis as any;
-const DEFAULT_PREFS = {
+const DEFAULT_PREFS: SideNotesPrefs = {
   width: PANE_DEFAULT_WIDTH,
   collapsed: false,
   bindings: "{}",
@@ -16,6 +16,7 @@ const DEFAULT_PREFS = {
   alwaysOnTop: true,
   snapToDock: true,
   mathDisplayDefault: false,
+  enableWordMathCopy: true,
   enableNoteToAiSync: true,
   enableAiCapture: true,
   enableNoteLinkPopover: true,

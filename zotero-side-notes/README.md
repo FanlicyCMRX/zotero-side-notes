@@ -2,6 +2,16 @@
 
 为 **Zotero 7–10** 打造的左侧原生伴读笔记工作区插件（v1.0.0 正式发行版）。
 
+## 效果展示
+
+![Zotero Side Notes 实机功能演示](./docs/assets/demo-workflow.gif)
+
+| 三栏同屏伴读（左笔记 · 中论文 · 右信息栏） | 可视化 LaTeX 公式助手（`Σ` 实时预览） |
+| :---: | :---: |
+| ![三栏同屏伴读](./docs/assets/overview-three-pane.png) | ![可视化 LaTeX 公式助手](./docs/assets/feature-math-palette.png) |
+| **Typora 风格高亮代码块助手（`</>`）** | **智能双笔记分屏对照** |
+| ![高亮代码块助手](./docs/assets/feature-code-palette.png) | ![智能双笔记分屏](./docs/assets/feature-split-or-float.png) |
+
 ## 解决的问题
 
 在 Zotero 中精读论文时，右侧边栏往往同时承载笔记编辑器与 AI 对话插件（如 Awesome GPT），导致两者互斥、频繁切换与视觉割裂；同时原生 LaTeX 公式易因单击展开源码、删除繁琐，手写总结也难以快速溯源到 PDF 原文。**Zotero Side Notes** 将笔记工作区独立至阅读器左侧，实现「左笔记 · 中论文 · 右 AI」三栏同屏协同。

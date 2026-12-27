@@ -13,10 +13,15 @@ import {
   registerCustomGrammars,
   SAMPLE_CUSTOM_GRAMMAR_JSON,
 } from "./code/syntaxEngine";
+import { PREFERENCES_CSS } from "./preferencesStyles";
+
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+const GITHUB_URL = "https://github.com/FanlicyCMRX/zotero-plugins/tree/main/zotero-side-notes";
 
 const CHECKBOXES = [
   ["always-on-top", "alwaysOnTop"],
   ["snap-to-dock", "snapToDock"],
+  ["word-math-copy", "enableWordMathCopy"],
   ["note-link", "enableNoteLinkPopover"],
   ["note-to-ai", "enableNoteToAiSync"],
   ["ai-capture", "enableAiCapture"],
@@ -28,13 +33,69 @@ const SEGMENTS = [
   ["math-inline", "math-block", "mathDisplayDefault"],
 ] as const;
 
+function ensurePaneStyles(doc: Document, root: HTMLElement) {
+  const id = "zsn-pref-inline-style";
+  const existing = doc.getElementById(id);
+  if (existing) {
+    if (existing.textContent !== PREFERENCES_CSS) existing.textContent = PREFERENCES_CSS;
+    return;
+  }
+  if (!doc.createElementNS) return;
+  const style = doc.createElementNS(HTML_NS, "style");
+  style.id = id;
+  style.textContent = PREFERENCES_CSS;
+  (doc.head ?? doc.documentElement ?? root).appendChild?.(style);
+}
+
+function bindTabs(root: HTMLElement) {
+  const tabs = Array.from(root.querySelectorAll?.<HTMLButtonElement>(".zsn-pref-tab") ?? []);
+  const panels = root.querySelectorAll?.<HTMLElement>(".zsn-pref-panel") ?? [];
+  function select(name: string) {
+    for (const tab of tabs) {
+      const active = tab.getAttribute("data-tab") === name;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+    }
+    for (const panel of panels) {
+      panel.hidden = panel.getAttribute("data-panel") !== name;
+      panel.classList.toggle("zsn-hidden", panel.hidden);
+    }
+  }
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => select(tab.getAttribute("data-tab")!));
+    tab.addEventListener("keydown", event => {
+      let next: number;
+      switch (event.key) {
+        case "ArrowRight": next = (index + 1) % tabs.length; break;
+        case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
+        case "Home": next = 0; break;
+        case "End": next = tabs.length - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      tabs[next].focus();
+      tabs[next].click();
+    });
+  });
+  select("workspace");
+}
+
 /**
  * Invoked directly by Zotero's official `<vbox id="zsn-prefpane" onload="...">` hook
  * after `preferences.xhtml` is inserted into the Preferences document.
  */
 export function initPreferencesPane(doc: Document): void {
   const root = doc.getElementById("zsn-prefpane");
-  if (!root || root.hasAttribute("data-zsn-bound")) return;
+  if (!root) return;
+  ensurePaneStyles(doc, root);
+  if (root.hasAttribute("data-zsn-bound")) return;
+  bindTabs(root);
+
+  doc.getElementById("zsn-pref-open-github")?.addEventListener("click", () => {
+    const zotero = (globalThis as any).Zotero;
+    if (typeof zotero?.launchURL === "function") zotero.launchURL(GITHUB_URL);
+    else doc.defaultView?.open?.(GITHUB_URL, "_blank", "noopener");
+  });
 
   const syncLive = () => (globalThis as any).Zotero?.SideNotes?.syncPrefs?.();
   const refreshers: Array<() => void> = [];
@@ -110,13 +171,17 @@ export function initPreferencesPane(doc: Document): void {
     else el.textContent = "";
   };
   const codeLangSelect = doc.getElementById("zsn-pref-code-lang") as HTMLSelectElement | null;
+  const builtinCount = listAvailableLanguages().filter(l => !l.custom && l.id !== "auto").length;
+  const builtinLabel = `已内置 ${builtinCount} 种语言`;
+  const countPill = doc.getElementById("zsn-pref-builtin-count");
+  if (countPill) countPill.textContent = builtinLabel;
   const populateCodeLanguages = () => {
-    if (!codeLangSelect || typeof codeLangSelect.appendChild !== "function") return;
+    if (!doc.createElementNS || !codeLangSelect?.appendChild) return;
     registerCustomGrammars(readCustomCodeGrammars());
     const current = getPref("codeDefaultLang") || "auto";
     clearEl(codeLangSelect);
     for (const lang of listAvailableLanguages()) {
-      const opt = doc.createElementNS("http://www.w3.org/1999/xhtml", "option") as HTMLOptionElement;
+      const opt = doc.createElementNS(HTML_NS, "option") as HTMLOptionElement;
       opt.value = lang.id;
       opt.textContent = lang.custom ? `${lang.name} (自定义)` : lang.name;
       codeLangSelect.appendChild(opt);
@@ -147,32 +212,32 @@ export function initPreferencesPane(doc: Document): void {
   };
 
   const renderGrammarList = () => {
-    if (!grammarList || typeof grammarList.appendChild !== "function") return;
+    if (!doc.createElementNS || !grammarList?.appendChild) return;
     const list = readCustomCodeGrammars();
     clearEl(grammarList);
     if (!list.length) {
-      const empty = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+      const empty = doc.createElementNS(HTML_NS, "div");
       empty.className = "zsn-pref-grammar-empty";
-      empty.textContent = "暂未添加自定义语法（已内置 20 种常用开发与科研语言）";
+      empty.textContent = `暂未添加自定义语法（${builtinLabel}）`;
       grammarList.appendChild(empty);
       return;
     }
     for (const g of list) {
-      const row = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+      const row = doc.createElementNS(HTML_NS, "div");
       row.className = "zsn-pref-grammar-item";
 
-      const meta = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+      const meta = doc.createElementNS(HTML_NS, "div");
       meta.className = "zsn-pref-grammar-meta";
-      const name = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
+      const name = doc.createElementNS(HTML_NS, "span");
       name.className = "zsn-pref-grammar-name";
       name.textContent = g.name;
-      const detail = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
+      const detail = doc.createElementNS(HTML_NS, "span");
       detail.className = "zsn-pref-grammar-id";
       const aliasText = g.aliases?.length ? ` · 别名: ${g.aliases.join(", ")}` : "";
       detail.textContent = `${g.id}${aliasText}`;
       meta.append(name, detail);
 
-      const removeBtn = doc.createElementNS("http://www.w3.org/1999/xhtml", "button") as HTMLButtonElement;
+      const removeBtn = doc.createElementNS(HTML_NS, "button") as HTMLButtonElement;
       removeBtn.type = "button";
       removeBtn.className = "zsn-pref-btn zsn-pref-btn-sm";
       removeBtn.textContent = "移除";
@@ -212,7 +277,7 @@ export function initPreferencesPane(doc: Document): void {
   grammarSampleBtn?.addEventListener("click", () => {
     if (!grammarTextarea) return;
     grammarTextarea.value = SAMPLE_CUSTOM_GRAMMAR_JSON;
-    setGrammarStatus("已载入示例模板（Quantum ESPRESSO），可直接保存或修改", false);
+    setGrammarStatus("已载入示例模板（LAMMPS），可直接保存或修改", false);
   });
   grammarSaveBtn?.addEventListener("click", () => {
     if (!grammarTextarea) return;

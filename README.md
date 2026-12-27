@@ -8,6 +8,8 @@
 | --- | --- | --- | --- |
 | **Zotero Side Notes** | [`zotero-side-notes/`](./zotero-side-notes) | **v1.0.0 正式版**：左侧原生伴读笔记工作区（兼容 Better Notes 与 Awesome GPT），集成磁吸悬浮窗、智能双笔记分屏与划词互链、可视化 LaTeX 公式编辑、PPT 级无损图片标注、Typora 风格高亮代码块（支持自定义语法文件扩展）及 PDF 原文溯源回链。 | [Releases](https://github.com/FanlicyCMRX/zotero-plugins/releases) |
 
+![Zotero Side Notes 实机效果演示](./zotero-side-notes/docs/assets/demo-workflow.gif)
+
 ## 安装方法
 
 1. 前往本仓库的 [Releases](https://github.com/FanlicyCMRX/zotero-plugins/releases) 页面，下载对应插件的 `.xpi` 文件。

@@ -1,5 +1,6 @@
 import { highlightCodeToZoteroNoteHtml } from "../code/syntaxEngine";
-import { rememberCodeLang } from "../prefs";
+import { getPref, rememberCodeLang } from "../prefs";
+import { attachWordMathClipboard } from "./wordMathClipboard";
 import { attachCodeNodeInteraction, replaceCodeBlockInDom } from "./codeNodeInteraction";
 import type { EditorBridgeHandle, EditorMountOptions, InsertResult, NoteSelectionOptions, PdfLinkAnnotation } from "../types";
 import { buildLinkedNoteSpanHtml } from "./pdfLinkResolver";
@@ -823,6 +824,10 @@ export class EditorBridge implements EditorBridgeHandle {
           };
           this.onEditCodeBlock({ token, noteKey, code, language }, rect);
         },
+      });
+      attachWordMathClipboard({
+        iframeWin, iframeDoc, scope,
+        isEnabled: () => getPref("enableWordMathCopy"),
       });
       attachMathNodeInteraction({
         iframeWin, iframeDoc, scope, getFrameRect,

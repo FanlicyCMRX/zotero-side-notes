@@ -63,7 +63,6 @@ class ElementStub extends EventTarget {
   className = "";
   classList = { contains: (name: string) => this.className.split(" ").includes(name) };
   hidden = false;
-  value = "";
   textContent = "";
   clientWidth = 840;
   naturalWidth = 1800;
@@ -188,9 +187,11 @@ function fixture({ width = null, external = false, withStudio = false, denyObser
     .find(el => el.getAttribute("data-" + attr) === value)!;
   function open() { fire("click"); ui("layout-trigger").click(); }
   function drag() {
-    const event = Object.assign(new Event("mousedown", { cancelable: true }), { button: 0, clientX: 100, clientY: 25 });
-    by("dir", "e").dispatchEvent(event);
-    assert.equal(event.defaultPrevented, true);
+    const handle = by("dir", "e");
+    const event = fire("mousedown", handle, { button: 0, clientX: 100, clientY: 25 });
+    // EventTarget stubs don't propagate from window capture to the handle.
+    if (!event.cancelBubble) handle.dispatchEvent(event);
+    assertIntercepted(event, true);
     fire("mousemove", img, { clientX: 120, clientY: 25 });
     fire("mousemove", img, { clientX: 155, clientY: 25 });
   }
@@ -420,11 +421,12 @@ test("selection, viewport bounds, wrap shrink, mode changes and reset preserve P
   assert.equal(clones, 1);
   assert.equal(f.by("layout", "wrap-left").getAttribute("aria-pressed"), "true");
   assert.equal(f.wrapper.getAttribute("data-zsn-layout"), "wrap-left");
-  assert.equal(f.ui("size-ratio").textContent, "45%");
+  assert.equal(f.ui("size-meta").textContent, "360 px · 45%");
   f.by("layout", "inline").click();
   assert.equal(f.changes[1].attrs.title, "图 1 [zsn:layout=inline]");
   f.by("action", "reset").click();
   assert.deepEqual(f.changes[2].attrs, f.attrs);
+  assert.equal(f.ui("size-meta").textContent, "760 px · 95%");
   f.ui("pop-close").click();
   assert.ok(pop.hidden && !overlay.hidden);
   f.fire("click", f.editor);
@@ -441,43 +443,74 @@ test("wrap preserves narrow custom widths and shrinks wide ones", () => {
   }
 });
 
-test("presets use inner editor width, natural size is exact, input commits on Enter or blur only once", () => {
+test("selection and presets show read-only width relative to the editor content", () => {
   const f = fixture();
-  f.open();
+  f.fire("click");
+  assert.equal(f.ui("width-input"), undefined);
+  assert.equal(f.ui("section-head").querySelector(".zsn-img-pop-label").textContent, "大小缩放");
+  const meta = f.ui("size-meta");
+  assert.equal(meta.parent, f.ui("section-head"));
+  assert.equal(meta.textContent, "760 px · 95%");
+  f.ui("layout-trigger").click();
   for (const [key, width] of Object.entries({ 25: 200, 40: 320, 60: 480, 100: 800, natural: 1800 })) {
     f.by("size-preset", key).click();
     assert.equal(f.changes.at(-1).attrs.width, width);
     assert.equal(f.changes.at(-1).attrs.height, width / 2);
+    assert.equal(meta.textContent, `${width} px · ${key === "natural" ? 225 : key}%`);
   }
-  const input = f.ui("width-input");
-  input.value = "441";
-  f.fire("keydown", input, { key: "Enter" });
-  input.dispatchEvent(new Event("blur"));
-  assert.equal(f.changes.length, 6);
-  assert.equal(f.changes[5].attrs.height, 221);
-  input.value = "20";
-  input.dispatchEvent(new Event("blur"));
-  assert.equal(f.changes[6].attrs.width, 36);
-  input.value = "";
-  input.dispatchEvent(new Event("blur"));
-  assert.equal(input.value, "36");
-  assert.equal(f.changes.length, 7);
+  assert.equal(f.changes.length, 5);
+});
+
+test("popover presses preserve editor focus and only a real idle window blur dismisses", () => {
+  const f = fixture();
+  f.open();
+  const pop = f.ui("popover"), overlay = f.ui("overlay");
+  f.fire("blur");
+  assert.ok(!overlay.hidden, "missing hasFocus is inconclusive");
+  f.doc.activeElement = f.editor;
+  for (const target of [pop, f.ui("size-meta"), f.by("layout", "inline"), f.by("size-preset", "40")]) {
+    assertIntercepted(f.fire("mousedown", target, inside), true);
+    f.doc.hasFocus = () => false;
+    f.fire("blur");
+    assert.ok(!overlay.hidden && !pop.hidden);
+    f.fire("mouseup", target);
+    f.doc.hasFocus = () => true;
+    f.fire("blur");
+    f.fire("click", target, inside);
+    target.click();
+    f.fire("dblclick", target, { ...inside, detail: 2 });
+    assert.ok(!overlay.hidden && !pop.hidden);
+    assert.equal(f.doc.activeElement, f.editor);
+  }
+  assert.equal(f.changes.length, 2);
+  f.doc.hasFocus = () => false;
+  f.doc.activeElement = f.by("size-preset", "40");
+  f.fire("blur");
+  assert.ok(!overlay.hidden && !pop.hidden);
+  f.doc.activeElement = f.editor;
+  f.fire("blur");
+  assert.ok(overlay.hidden && pop.hidden);
 });
 
 test("drag previews in one frame, commits once, and Escape discards the next preview", () => {
   const f = fixture({ width: 300 });
-  f.fire("click");
+  f.open();
   f.drag();
+  f.doc.hasFocus = () => false;
+  f.fire("blur");
   assert.equal(f.frames.size, 1);
   assert.equal(f.inner.style.width, "300px");
   f.flush();
   assert.equal(f.ui("box").style.width, "355px");
   assert.equal(f.inner.style.width, "355px");
   assert.match(f.ui("size-badge").textContent, /355 × 178/);
+  assert.ok(!f.ui("popover").hidden);
+  assert.equal(f.ui("size-meta").textContent, "355 px · 44%");
   assert.equal(f.changes.length, 0);
   f.fire("mouseup");
   assert.equal(f.changes.length, 1);
   assert.equal(f.changes[0].attrs.width, 355);
+  assert.equal(f.ui("size-meta").textContent, "355 px · 44%");
   assert.ok(f.ui("size-badge").hidden);
   f.drag();
   f.flush();
@@ -496,6 +529,7 @@ test("release before repaint uses the final pointer and stale release rolls back
   f.flush();
   assert.equal(f.changes.length, 1);
   assert.equal(f.changes[0].attrs.width, 360);
+  assert.equal(f.ui("size-meta").textContent, "360 px · 45%");
   f.drag();
   f.flush();
   f.replace();

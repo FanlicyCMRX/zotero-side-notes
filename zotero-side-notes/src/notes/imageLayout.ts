@@ -201,29 +201,22 @@ function createOverlay({ iframeDoc: doc, scope, onRequestEditImage }: Options) {
       return { el, mode };
     });
   });
-  const sizes = section("大小缩放");
+  const sizes = add(pop, "div", "pop-section");
+  const sizeHead = add(sizes, "div", "section-head");
+  add(sizeHead, "span", "pop-label", "大小缩放");
+  const sizeMeta = add(sizeHead, "span", "size-meta");
   const presets = add(sizes, "div", "size-presets");
   const chips = ([25, 40, 60, 100, "natural"] as const).map(value => {
     const el = button(presets, "size-chip", value === "natural" ? "原图" : value + "%");
     el.setAttribute("data-size-preset", String(value));
     return { el, value };
   });
-  const row = add(sizes, "div", "size-input-row");
-  add(row, "span", "size-label", "宽度");
-  const input = add(row, "input", "width-input");
-  input.type = "number";
-  input.min = "36";
-  input.max = "2400";
-  input.step = "1";
-  input.setAttribute("aria-label", "宽度");
-  add(row, "span", "size-unit", "px");
-  const ratio = add(row, "span", "size-ratio");
   const foot = add(pop, "div", "pop-foot");
   const edit = onRequestEditImage && button(foot, "foot-btn", "标注编辑");
   edit?.setAttribute("data-action", "edit");
   const reset = button(foot, "foot-btn", "恢复默认");
   reset.setAttribute("data-action", "reset");
-  return { root, box, handles, badge, trigger, pop, close, buttons, chips, input, ratio, edit, reset };
+  return { root, box, handles, badge, trigger, pop, close, buttons, chips, sizeMeta, edit, reset };
 }
 
 interface Selection {
@@ -299,7 +292,7 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
   const editor = doc.querySelector?.<HTMLElement>(".ProseMirror");
   if (!editor || !doc.body || !doc.createElementNS) return { dismiss() {}, syncLayouts() {} };
   const ui = createOverlay(opts);
-  const { root, trigger, pop, input, badge } = ui;
+  const { root, trigger, pop, badge } = ui;
   let selected: Selection | undefined;
   let justHandledMouseDownImg: HTMLImageElement | undefined;
   let drag: Drag | undefined;
@@ -307,7 +300,7 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
   let disposed = false;
   let resize: ResizeObserver | undefined;
   let needsSync = false;
-  let initialInput = "";
+  let pressingOverlay = false;
 
   function current(): Selection | undefined {
     if (!selected || disposed) return;
@@ -335,6 +328,7 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
 
   function dismiss() {
     justHandledMouseDownImg = undefined;
+    pressingOverlay = false;
     if (!selected) return;
     endPreview();
     resize?.unobserve(selected.img);
@@ -343,19 +337,20 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
     root.hidden = true;
   }
 
-  function refreshControls(s: Selection, force = false) {
+  function refreshControls(s: Selection, rect: DOMRect) {
     const { attrs } = s.node;
+    const width = drag?.preview?.width ?? Math.round(positive(attrs.width) ? attrs.width : rect.width);
+    const contentWidth = editorWidth(win, s.editor);
+    const meta = `${width} px · ${Math.round(100 * width / contentWidth)}%`;
+    if (ui.sizeMeta.textContent !== meta) ui.sizeMeta.textContent = meta;
+    if (pop.hidden) return;
     const { layout } = parseImageLayoutFromTitle(attrs.title);
     for (const { el, mode } of ui.buttons) el.setAttribute("aria-pressed", String(mode === layout));
-    const width = positive(attrs.width) ? attrs.width : Math.round(imageSize(s).width);
-    const contentWidth = editorWidth(win, s.editor);
     for (const { el, value } of ui.chips) {
       const size = value === "natural" ? s.img.naturalWidth : Math.round(contentWidth * value / 100);
       el.setAttribute("aria-pressed", String(width === size));
       el.disabled = value === "natural" && !(s.img.naturalWidth && s.img.naturalHeight);
     }
-    if (force || doc.activeElement !== input) input.value = initialInput = String(width);
-    ui.ratio.textContent = Math.round(100 * width / contentWidth) + "%";
   }
 
   function paint() {
@@ -379,7 +374,7 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
     if (root.hidden) return;
     // Clip fixed descendants, including handles, without moving the image's resize anchors.
     root.style.clipPath = minTop > 0 ? `inset(${minTop}px 0 0)` : "";
-    if (!pop.hidden) refreshControls(s);
+    refreshControls(s, rect);
     positionOverlay(ui, win, rect, minTop, maxBottom);
   }
 
@@ -425,7 +420,6 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
     syncLayouts();
     // Layout changes can move the NodeView after the transaction's synchronous update.
     schedule();
-    if (selected === s) refreshControls(s, true);
   }
 
   function setLayout(mode: ImageLayoutMode) {
@@ -438,15 +432,6 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
     if (mode.startsWith("wrap-") && (!positive(attrs.width) || attrs.width > width * .72 || size.width > width * .72)) {
       commit({ title, ...dimensions(width * .45, size.aspect) });
     } else commit({ title });
-  }
-
-  function applyInput() {
-    if (pop.hidden || input.value === initialInput) return;
-    const s = current();
-    if (!s) return dismiss();
-    const width = Number(input.value);
-    if (!positive(width)) input.value = initialInput;
-    else commit(dimensions(width, imageSize(s).aspect));
   }
 
   scope.addListener(trigger, "click", () => {
@@ -464,7 +449,6 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
       if (width && height) commit({ width, height });
     } else commit(dimensions(editorWidth(win, s.editor) * value / 100, imageSize(s).aspect));
   });
-  scope.addListener(input, "blur", applyInput);
   scope.addListener(ui.reset, "click", () => {
     const s = current();
     if (!s) return dismiss();
@@ -486,7 +470,6 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
     const inner = s.img.closest<HTMLElement>(".resized-wrapper");
     const wrapper = s.img.closest<HTMLElement>(wrapperSelector);
     if (!inner || !wrapper) return;
-    togglePopover(false);
     const { width, height } = imageSize(s);
     drag = {
       inner, wrapper, originalWidth: inner.style.width, hadWidth: wrapper.hasAttribute("data-zsn-has-width"),
@@ -509,6 +492,7 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
     schedule();
   }, true);
   scope.addListener(win, "mouseup", event => {
+    pressingOverlay = false;
     if (!drag) return;
     event.preventDefault();
     event.stopPropagation();
@@ -547,15 +531,16 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
 
   scope.addListener(win, "mousedown", event => {
     const e = event as MouseEvent;
-    if (e.button !== 0) return;
     justHandledMouseDownImg = undefined;
-    if (root.contains(e.target as Node)) {
-      if (!current()) return dismiss();
-      // Keep ProseMirror focused for native undo after clicking a layout button.
-      if (doc.activeElement !== input && (e.target as Element).closest?.("button")) e.preventDefault();
+    pressingOverlay = root.contains(e.target as Node);
+    if (pressingOverlay) {
+      e.preventDefault();
+      // Let the handle's own mousedown listener consume the press and start resizing.
+      if (e.button === 0 && ui.handles.some(({ el }) => el === e.target)) return;
+      e.stopPropagation();
       return;
     }
-    if (doc.activeElement === input) applyInput();
+    if (e.button !== 0) return;
     const img = imageHit(e);
     if (!img || e.detail >= 2) return dismiss();
     selectImage(img);
@@ -575,7 +560,9 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
     dismiss();
     if (target.closest?.(".toolbar, .editor-toolbar")) scheduleSync();
   }, true);
-  scope.addListener(win, "dblclick", dismiss, true);
+  scope.addListener(win, "dblclick", event => {
+    if (!root.contains(event.target as Node)) dismiss();
+  }, true);
   scope.addListener(win, "keydown", event => {
     const e = event as KeyboardEvent;
     if (selected && e.key === "Escape") {
@@ -584,13 +571,7 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
       dismiss();
       return;
     }
-    if (e.target !== win && root.contains(e.target as Node)) {
-      if (e.target === input && e.key === "Enter") {
-        e.preventDefault();
-        applyInput();
-      }
-      return;
-    }
+    if (e.target !== win && root.contains(e.target as Node)) return;
     if (e.key !== "Shift" && e.key !== "Control" && e.key !== "Meta" && e.key !== "Alt") dismiss();
     // A title-only undo/redo may leave the native NodeView entirely unchanged.
     if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) scheduleSync();
@@ -603,7 +584,10 @@ export function attachImageLayoutController(opts: Options): { dismiss: () => voi
   scope.addListener(win, "beforeinput", event => {
     if (/^history(Undo|Redo)$/.test((event as InputEvent).inputType)) scheduleSync();
   }, true);
-  scope.addListener(win, "blur", dismiss);
+  scope.addListener(win, "blur", () => {
+    if (drag || pressingOverlay || doc.hasFocus?.() !== false || root.contains(doc.activeElement)) return;
+    dismiss();
+  });
 
   const env = globalThis as any;
   const host = env.Zotero?.getMainWindow?.();

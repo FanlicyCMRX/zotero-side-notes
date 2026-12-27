@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Zotero Side Notes",
-  "version": "1.0.0",
-  "description": "为 Zotero 7–10 打造的左侧原生伴读笔记工作区（v1.0.0 正式版）：支持磁吸悬浮、智能双笔记分屏与划词互链、可视化 LaTeX 公式编辑、PPT 级图片标注与 Typora 风格高亮代码块。",
+  "version": "1.1.0",
+  "description": "Side-by-side companion notes workspace for Zotero.",
   "author": "FanlicyCMRX",
   "homepage_url": "https://github.com/FanlicyCMRX/zotero-plugins/tree/main/zotero-side-notes",
   "icons": {

@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import {
   attachFloatingController, clampFloatRect, DOCK_SNAP_THRESHOLD_X, resizeFloatRect, shouldSnapToDock,
 } from "../src/pane/floatingController";
-import { clearAllPrefs, getPref, setPref } from "../src/prefs";
+import { clearAllPrefs, getPref, readBindings, readCustomCodeGrammars, setPref, writeBindings } from "../src/prefs";
+import { initPreferencesPane } from "../src/preferences";
+import { PREFERENCES_CSS } from "../src/preferencesStyles";
+import { listAvailableLanguages, registerCustomGrammars, SAMPLE_CUSTOM_GRAMMAR_JSON } from "../src/code/syntaxEngine";
 import { PREF_BRANCH } from "../src/types";
 
 const viewport = { width: 1000, height: 800 };
@@ -331,6 +334,7 @@ test("v0.5 preferences default, round-trip and clear on uninstall without branch
   const defaults = {
     floating: false, floatX: 84, floatY: 72, floatWidth: 420, floatHeight: 560,
     alwaysOnTop: true, snapToDock: true, mathDisplayDefault: false,
+    enableWordMathCopy: true,
     enableNoteToAiSync: true, enableAiCapture: true, enableNoteLinkPopover: true,
   };
   for (const key of Object.keys(defaults) as Array<keyof typeof defaults>) {
@@ -345,7 +349,171 @@ test("v0.5 preferences default, round-trip and clear on uninstall without branch
   assert.equal(values.size, 0);
 });
 
-test("native controls sync every change, re-sync on showing, and reset layout in a single notification", async t => {
+test("Word math copy ignores malformed stored values and reads native booleans", t => {
+  const values = mockPrefs(t);
+  values.set(PREF_BRANCH + "enableWordMathCopy", "false");
+  assert.equal(getPref("enableWordMathCopy"), true);
+  setPref("enableWordMathCopy", false);
+  assert.equal(getPref("enableWordMathCopy"), false);
+  setPref("enableWordMathCopy", true);
+  assert.equal(getPref("enableWordMathCopy"), true);
+});
+
+class PrefNode extends FakeNode {
+  constructor(readonly tag = "div") { super(); }
+  getAttribute(key: string) { return this.attributes.get(key) ?? null; }
+  append(...nodes: FakeNode[]) { for (const node of nodes) super.append(node); }
+  appendChild(node: FakeNode) { this.append(node); return node; }
+  replaceChildren() { this.children.clear(); }
+}
+
+function paneFixture(t: TestContext) {
+  mockPrefs(t);
+  const root = new PrefNode("vbox"), head = new PrefNode("head");
+  const nodes = new Map<string, PrefNode>();
+  const add = (id: string) => {
+    const node = new PrefNode();
+    node.id = "zsn-pref-" + id;
+    nodes.set(node.id, node);
+    return node;
+  };
+  const names = ["workspace", "writing", "code", "shortcuts"];
+  const tabs = names.map(name => {
+    const tab = add("tab-" + name);
+    tab.setAttribute("data-tab", name);
+    return tab;
+  });
+  const panels = names.map(name => {
+    const panel = add("panel-" + name);
+    panel.setAttribute("data-panel", name);
+    return panel;
+  });
+  Object.assign(root, {
+    querySelectorAll: (s: string) => s === ".zsn-pref-tab" ? tabs : s === ".zsn-pref-panel" ? panels : [],
+  });
+  const opened: string[] = [];
+  const doc = {
+    head, documentElement: root,
+    defaultView: { open: (url: string) => opened.push(url) },
+    getElementById: (id: string) => id === "zsn-prefpane" ? root : nodes.get(id) ??
+      [...head.children, ...root.children].find(node => node.id === id) ?? null,
+    createElementNS(ns: string, tag: string) {
+      assert.equal(ns, "http://www.w3.org/1999/xhtml");
+      return new PrefNode(tag);
+    },
+  } as unknown as Document;
+  return { root, head, doc, add, names, tabs, panels, opened };
+}
+
+for (const hasHead of [true, false]) {
+  test(`pane injects and reuses one XHTML style ${hasHead ? "with" : "without"} a document head`, t => {
+    const { doc, head, root } = paneFixture(t);
+    if (!hasHead) Object.assign(doc, { head: null });
+    const host = hasHead ? head : root;
+    initPreferencesPane(doc);
+    const style = doc.getElementById("zsn-pref-inline-style") as unknown as PrefNode;
+    assert.equal(style.tag, "style");
+    assert.equal(style.textContent, PREFERENCES_CSS);
+    initPreferencesPane(doc);
+    assert.equal(host.children.size, 1);
+    assert.ok(host.children.has(style));
+  });
+}
+
+test("tabs keep selection, visibility and hidden classes in sync across repeated initialization", t => {
+  const { doc, tabs, panels, names } = paneFixture(t);
+  initPreferencesPane(doc);
+  function check(active: string) {
+    names.forEach((name, i) => {
+      assert.equal(tabs[i].getAttribute("aria-selected"), String(name === active));
+      assert.equal(panels[i].hidden, name !== active);
+      assert.equal(panels[i].classList.contains("zsn-hidden"), name !== active);
+    });
+  }
+  check("workspace");
+  for (const i of [1, 2, 3, 0]) {
+    tabs[i].emit("click");
+    initPreferencesPane(doc);
+    check(names[i]);
+    assert.equal(tabs[i].listeners.get("click")?.size, 1);
+  }
+  let focused = 0;
+  tabs.forEach((tab, index) => Object.assign(tab, {
+    focus() { focused = index; },
+    click() { tab.emit("click"); },
+  }));
+  for (const [key, index] of [["ArrowLeft", 3], ["ArrowRight", 0], ["End", 3], ["Home", 0]] as const) {
+    for (const handle of tabs[focused].listeners.get("keydown")!) handle({ key, preventDefault() {} });
+    assert.equal(focused, index);
+    check(names[index]);
+  }
+});
+
+test("GitHub button prefers Zotero.launchURL and falls back to the pane window", t => {
+  const { doc, add, opened } = paneFixture(t);
+  const button = add("open-github");
+  const launched: string[] = [];
+  const zotero = (globalThis as any).Zotero;
+  zotero.launchURL = (url: string) => launched.push(url);
+  const url = "https://github.com/FanlicyCMRX/zotero-plugins/tree/main/zotero-side-notes";
+  initPreferencesPane(doc);
+  button.emit("click");
+  assert.deepEqual(launched, [url]);
+  assert.deepEqual(opened, []);
+  delete zotero.launchURL;
+  button.emit("click");
+  assert.deepEqual(opened, [url]);
+});
+
+test("language totals exclude auto and custom entries, and the LAMMPS sample can be saved and removed", t => {
+  const { doc, add, root } = paneFixture(t);
+  t.after(() => registerCustomGrammars([]));
+  const count = add("builtin-count"), list = add("grammar-list"), select = add("code-lang");
+  const sample = add("grammar-sample"), input = add("grammar-input"), status = add("grammar-status");
+  const save = add("grammar-save");
+  const expected = listAvailableLanguages().filter(l => !l.custom && l.id !== "auto").length;
+  registerCustomGrammars([JSON.parse(SAMPLE_CUSTOM_GRAMMAR_JSON)]);
+  initPreferencesPane(doc);
+  assert.equal(count.textContent, `已内置 ${expected} 种语言`);
+  assert.equal([...list.children][0].textContent, `暂未添加自定义语法（${count.textContent}）`);
+  assert.equal(select.children.size, expected + 1);
+  sample.emit("click");
+  assert.equal(input.value, SAMPLE_CUSTOM_GRAMMAR_JSON);
+  assert.equal(JSON.parse(input.value).id, "lammps");
+  assert.match(status.textContent, /LAMMPS/);
+  save.emit("click");
+  assert.equal(readCustomCodeGrammars()[0].id, "lammps");
+  assert.ok([...select.children].some(option => option.value === "lammps"));
+  select.value = "python";
+  select.emit("change");
+  assert.equal(getPref("codeDefaultLang"), "python");
+  select.value = "";
+  root.emit("showing");
+  assert.equal(select.value, "python");
+  assert.equal(count.textContent, `已内置 ${expected} 种语言`);
+  const row = [...list.children][0];
+  [...row.children][1].emit("click");
+  assert.deepEqual(readCustomCodeGrammars(), []);
+  assert.equal(select.children.size, expected + 1);
+  assert.equal([...list.children][0].textContent, `暂未添加自定义语法（${count.textContent}）`);
+});
+
+test("switching pin mode clears the pinned note and retains per-paper bindings", t => {
+  const { doc, add } = paneFixture(t);
+  const follow = add("pin-follow"), locked = add("pin-locked");
+  const perPaperBindings = { paper: "note" };
+  writeBindings({ pinMode: true, pinnedNoteStableKey: "note", perPaperBindings });
+  initPreferencesPane(doc);
+  assert.equal(locked.getAttribute("aria-checked"), "true");
+  follow.emit("click");
+  assert.deepEqual(readBindings(), { pinMode: false, pinnedNoteStableKey: null, perPaperBindings });
+  assert.equal(follow.getAttribute("aria-checked"), "true");
+  locked.emit("click");
+  assert.deepEqual(readBindings(), { pinMode: true, pinnedNoteStableKey: null, perPaperBindings });
+  assert.equal(follow.getAttribute("aria-checked"), "false");
+});
+
+test("native controls sync every change, re-sync on showing, and reset layout in a single notification", t => {
   mockPrefs(t);
   const nodes = new Map<string, FakeNode>();
   function getElementById(id: string) {
@@ -360,7 +528,6 @@ test("native controls sync every change, re-sync on showing, and reset layout in
   let syncs = 0;
   env.Zotero.SideNotes = { syncPrefs() { syncs++; } };
   const doc = { getElementById } as unknown as Document;
-  const { initPreferencesPane } = await import("../src/preferences");
 
   // Called by Zotero's <vbox id="zsn-prefpane" onload="..."> after XHTML insertion
   initPreferencesPane(doc);
@@ -368,8 +535,9 @@ test("native controls sync every change, re-sync on showing, and reset layout in
   initPreferencesPane(doc);
 
   for (const [id, key] of [["always-on-top", "alwaysOnTop"], ["snap-to-dock", "snapToDock"],
+    ["word-math-copy", "enableWordMathCopy"],
     ["note-link", "enableNoteLinkPopover"], ["note-to-ai", "enableNoteToAiSync"],
-    ["ai-capture", "enableAiCapture"]] as const) {
+    ["ai-capture", "enableAiCapture"], ["code-autocomplete", "enableCodeAutocomplete"]] as const) {
     const input = getElementById("zsn-pref-" + id);
     assert.equal(input.checked, true);
     input.checked = false;
@@ -388,7 +556,7 @@ test("native controls sync every change, re-sync on showing, and reset layout in
   assert.equal(getPref("mathDisplayDefault"), true);
   assert.equal(floatBtn.classList.contains("zsn-active"), true);
   assert.equal(blockBtn.classList.contains("zsn-active"), true);
-  assert.equal(syncs, 7);
+  assert.equal(syncs, 9);
 
   // External change from main window re-syncs when Zotero dispatches 'showing' on #zsn-prefpane
   setPref("alwaysOnTop", true);
@@ -398,7 +566,7 @@ test("native controls sync every change, re-sync on showing, and reset layout in
   setPref("width", 401);
   setPref("folderListHeight", 220);
   getElementById("zsn-pref-reset-layout").emit("click");
-  assert.equal(syncs, 8);
+  assert.equal(syncs, 10);
   assert.equal(dockedBtn.classList.contains("zsn-active"), true);
   assert.equal(blockBtn.classList.contains("zsn-active"), true);
   assert.equal(getPref("width"), 340);

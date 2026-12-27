@@ -2,138 +2,234 @@
       xmlns:html="http://www.w3.org/1999/xhtml"
       onload="Zotero.SideNotes &amp;&amp; Zotero.SideNotes.initPrefsPane(document)">
   <html:div class="zsn-pref-root">
-    <html:div class="zsn-pref-subtitle">Zotero Side Notes v1.0.0 · 伴读笔记、双栏互链、公式与代码块工作区设置（更改即时生效）</html:div>
-
-    <html:section class="zsn-pref-card">
-      <html:h3 class="zsn-pref-section-title">窗口与浮空模式</html:h3>
-
-      <html:label class="zsn-pref-row zsn-pref-check-row">
-        <html:input id="zsn-pref-always-on-top" type="checkbox" />
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">浮空窗口保持置顶于 Zotero 上方（常置顶模式）</html:span>
-          <html:span class="zsn-pref-desc">开启时点击 PDF 或右侧 AI 不会收起浮空笔记窗；关闭后点击外部区域自动收起。</html:span>
-        </html:span>
-      </html:label>
-
-      <html:label class="zsn-pref-row zsn-pref-check-row">
-        <html:input id="zsn-pref-snap-to-dock" type="checkbox" />
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">拖至左侧边缘时自动吸附回侧栏</html:span>
-          <html:span class="zsn-pref-desc">按住浮空笔记顶栏拖向左边缘时显示吸附预览，松手即恢复左侧停靠模式。</html:span>
-        </html:span>
-      </html:label>
-
-      <html:div class="zsn-pref-row zsn-pref-select-row">
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">默认显示形态</html:span>
-          <html:span class="zsn-pref-desc">点击一键切换停靠栏或浮空窗口，也可按住笔记顶栏拖动切换。</html:span>
-        </html:span>
-        <html:div id="zsn-pref-floating-default" class="zsn-pref-segment" role="radiogroup">
-          <html:button id="zsn-pref-floating-docked" type="button" class="zsn-pref-seg-btn" data-value="docked">左侧停靠栏</html:button>
-          <html:button id="zsn-pref-floating-float" type="button" class="zsn-pref-seg-btn" data-value="floating">浮空窗口</html:button>
+    <html:header class="zsn-pref-hero">
+      <html:div class="zsn-pref-hero-brand">
+        <html:div class="zsn-pref-hero-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="3.5" width="19" height="17" rx="3" />
+            <path d="M9 4v16M5.5 8H6m-.5 4H6M12.5 8h5.5m-5.5 4H18m-5.5 4h3" />
+          </svg>
+        </html:div>
+        <html:div class="zsn-pref-hero-copy">
+          <html:div class="zsn-pref-hero-title-row">
+            <html:h2 class="zsn-pref-hero-title">Zotero Side Notes</html:h2>
+            <html:span class="zsn-pref-version-pill">v1.1.0</html:span>
+          </html:div>
+          <html:div class="zsn-pref-hero-sub">Side-by-side companion notes workspace for Zotero · 更改即时生效</html:div>
         </html:div>
       </html:div>
-
-      <html:div class="zsn-pref-row zsn-pref-select-row">
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">笔记切换模式</html:span>
-          <html:span class="zsn-pref-desc">默认固定当前笔记，切换论文时保持不变；也可切换为随论文自动切换。</html:span>
-        </html:span>
-        <html:div id="zsn-pref-pin-mode" class="zsn-pref-segment" role="radiogroup">
-          <html:button id="zsn-pref-pin-follow" type="button" class="zsn-pref-seg-btn" data-value="follow">跟随论文</html:button>
-          <html:button id="zsn-pref-pin-locked" type="button" class="zsn-pref-seg-btn" data-value="pinned">固定当前笔记</html:button>
-        </html:div>
+      <html:div class="zsn-pref-hero-actions">
+        <html:span id="zsn-pref-reset-status" class="zsn-pref-status" role="status"></html:span>
+        <html:button id="zsn-pref-reset-layout" type="button" class="zsn-pref-btn">恢复默认布局</html:button>
+        <html:button id="zsn-pref-open-github" type="button" class="zsn-pref-btn zsn-pref-btn-ghost">GitHub</html:button>
       </html:div>
+    </html:header>
 
-      <html:div class="zsn-pref-row zsn-pref-action-row">
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">窗口位置与尺寸</html:span>
-          <html:span class="zsn-pref-desc">恢复默认侧栏宽度、目录高度、分屏比例与浮空窗口坐标。</html:span>
-        </html:span>
-        <html:div class="zsn-pref-action-group">
-          <html:span id="zsn-pref-reset-status" class="zsn-pref-status"></html:span>
-          <html:button id="zsn-pref-reset-layout" type="button" class="zsn-pref-btn">恢复默认布局</html:button>
-        </html:div>
-      </html:div>
-    </html:section>
+    <html:div class="zsn-pref-tabs" role="tablist" aria-label="设置分类">
+      <html:button id="zsn-pref-tab-workspace" type="button" class="zsn-pref-tab" role="tab" data-tab="workspace"
+                   aria-controls="zsn-pref-panel-workspace" aria-selected="true">工作区与窗口</html:button>
+      <html:button id="zsn-pref-tab-writing" type="button" class="zsn-pref-tab" role="tab" data-tab="writing"
+                   aria-controls="zsn-pref-panel-writing" aria-selected="false">写作与联动</html:button>
+      <html:button id="zsn-pref-tab-code" type="button" class="zsn-pref-tab" role="tab" data-tab="code"
+                   aria-controls="zsn-pref-panel-code" aria-selected="false">代码与语法</html:button>
+      <html:button id="zsn-pref-tab-shortcuts" type="button" class="zsn-pref-tab" role="tab" data-tab="shortcuts"
+                   aria-controls="zsn-pref-panel-shortcuts" aria-selected="false">快捷键与概览</html:button>
+    </html:div>
 
-    <html:section class="zsn-pref-card">
-      <html:h3 class="zsn-pref-section-title">公式、原文链接与 AI 联动</html:h3>
-
-      <html:div class="zsn-pref-row zsn-pref-select-row">
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">浮动公式助手默认模式</html:span>
-          <html:span class="zsn-pref-desc">打开 ∑ 浮动公式面板时的默认公式类型。</html:span>
-        </html:span>
-        <html:div id="zsn-pref-math-display" class="zsn-pref-segment" role="radiogroup">
-          <html:button id="zsn-pref-math-inline" type="button" class="zsn-pref-seg-btn" data-value="inline">行内 $</html:button>
-          <html:button id="zsn-pref-math-block" type="button" class="zsn-pref-seg-btn" data-value="block">块级 $$</html:button>
-        </html:div>
-      </html:div>
-
-      <html:label class="zsn-pref-row zsn-pref-check-row">
-        <html:input id="zsn-pref-note-link" type="checkbox" />
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">笔记划词显示「链接原文」浮动按钮</html:span>
-          <html:span class="zsn-pref-desc">选中总结文字后一键生成原生跳转链接：PDF 未划词时链接当前 PDF 页，已划词时精准定位选中段落。</html:span>
-        </html:span>
-      </html:label>
-
-      <html:label class="zsn-pref-row zsn-pref-check-row">
-        <html:input id="zsn-pref-note-to-ai" type="checkbox" />
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">左侧笔记划词自动同步到右侧 Awesome GPT</html:span>
-          <html:span class="zsn-pref-desc">在笔记中选中文字（按住 Alt 可多段累加）自动附带到右侧 AI 提问区。</html:span>
-        </html:span>
-      </html:label>
-
-      <html:label class="zsn-pref-row zsn-pref-check-row">
-        <html:input id="zsn-pref-ai-capture" type="checkbox" />
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">右侧 AI 回答支持一键写入与划词写入笔记</html:span>
-          <html:span class="zsn-pref-desc">在 Awesome GPT 回答和划词工具栏中提供「写入笔记」入口。</html:span>
-        </html:span>
-      </html:label>
-    </html:section>
-
-    <html:section class="zsn-pref-card">
-      <html:h3 class="zsn-pref-section-title">代码块与语法高亮扩展</html:h3>
-
-      <html:div class="zsn-pref-row zsn-pref-select-row">
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">默认代码语言</html:span>
-          <html:span class="zsn-pref-desc">打开 &lt;/&gt; 代码块助手时的默认高亮语言，推荐使用自动识别。</html:span>
-        </html:span>
-        <html:select id="zsn-pref-code-lang" class="zsn-pref-select"></html:select>
-      </html:div>
-
-      <html:label class="zsn-pref-row zsn-pref-check-row">
-        <html:input id="zsn-pref-code-autocomplete" type="checkbox" />
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">代码块内开启智能语法补全</html:span>
-          <html:span class="zsn-pref-desc">输入关键字、内置函数或当前代码标识符时弹出补全列表（也可按 Ctrl+Space 手动触发）。</html:span>
-        </html:span>
-      </html:label>
-
-      <html:div class="zsn-pref-row zsn-pref-col-row">
-        <html:span class="zsn-pref-row-body">
-          <html:span class="zsn-pref-label">自定义高亮语法文件（JSON / TextMate .tmLanguage.json）</html:span>
-          <html:span class="zsn-pref-desc">支持导入插件声明式 JSON 语法或 VS Code TextMate 语法文件，保存后立即在所有窗口生效。</html:span>
-        </html:span>
-
-        <html:div class="zsn-pref-grammar-toolbar">
-          <html:input id="zsn-pref-grammar-file" type="file" accept=".json,.tmLanguage.json,application/json" style="display:none" />
-          <html:button id="zsn-pref-grammar-import" type="button" class="zsn-pref-btn">导入语法文件…</html:button>
-          <html:button id="zsn-pref-grammar-sample" type="button" class="zsn-pref-btn">载入示例模板</html:button>
-          <html:button id="zsn-pref-grammar-save" type="button" class="zsn-pref-btn zsn-pref-btn-primary">校验并保存语法</html:button>
+    <html:div id="zsn-pref-panel-workspace" class="zsn-pref-panel" role="tabpanel"
+              data-panel="workspace" aria-labelledby="zsn-pref-tab-workspace">
+      <html:section class="zsn-pref-card">
+        <html:div class="zsn-pref-card-head">
+          <html:h3 class="zsn-pref-section-title">窗口与浮空模式</html:h3>
         </html:div>
 
-        <html:textarea id="zsn-pref-grammar-input" class="zsn-pref-textarea" rows="7" spellcheck="false"
-                       placeholder="在此粘贴自定义语法 JSON 或 TextMate .tmLanguage.json 内容，或点击上方「导入语法文件…」"></html:textarea>
-        <html:div id="zsn-pref-grammar-status" class="zsn-pref-status"></html:div>
+        <html:label class="zsn-pref-row zsn-pref-toggle-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">浮空窗口在 Zotero 上方保持置顶</html:span>
+            <html:span class="zsn-pref-desc">关闭后，点击 PDF 或右侧 AI 区域会自动收起浮空笔记窗。</html:span>
+          </html:span>
+          <html:input id="zsn-pref-always-on-top" type="checkbox" class="zsn-pref-switch" />
+        </html:label>
 
-        <html:div id="zsn-pref-grammar-list" class="zsn-pref-grammar-list"></html:div>
-      </html:div>
-    </html:section>
+        <html:label class="zsn-pref-row zsn-pref-toggle-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">拖至左侧边缘时自动吸附回侧栏</html:span>
+            <html:span class="zsn-pref-desc">按住浮空笔记顶栏拖向左边缘时显示吸附预览，松手即恢复左侧停靠模式。</html:span>
+          </html:span>
+          <html:input id="zsn-pref-snap-to-dock" type="checkbox" class="zsn-pref-switch" />
+        </html:label>
+
+        <html:div class="zsn-pref-row zsn-pref-select-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">默认显示形态</html:span>
+            <html:span class="zsn-pref-desc">也可拖动笔记顶栏，在停靠栏与浮空窗口之间切换。</html:span>
+          </html:span>
+          <html:div id="zsn-pref-floating-default" class="zsn-pref-segment" role="radiogroup" aria-label="默认显示形态">
+            <html:button id="zsn-pref-floating-docked" type="button" class="zsn-pref-seg-btn" role="radio" data-value="docked">左侧停靠栏</html:button>
+            <html:button id="zsn-pref-floating-float" type="button" class="zsn-pref-seg-btn" role="radio" data-value="floating">浮空窗口</html:button>
+          </html:div>
+        </html:div>
+
+        <html:div class="zsn-pref-row zsn-pref-select-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">笔记切换模式</html:span>
+            <html:span class="zsn-pref-desc">跟随论文时，切换论文会打开对应的笔记。固定后，当前笔记始终保持打开。</html:span>
+          </html:span>
+          <html:div id="zsn-pref-pin-mode" class="zsn-pref-segment" role="radiogroup" aria-label="笔记切换模式">
+            <html:button id="zsn-pref-pin-follow" type="button" class="zsn-pref-seg-btn" role="radio" data-value="follow">跟随论文</html:button>
+            <html:button id="zsn-pref-pin-locked" type="button" class="zsn-pref-seg-btn" role="radio" data-value="pinned">固定当前笔记</html:button>
+          </html:div>
+        </html:div>
+      </html:section>
+    </html:div>
+
+    <html:div id="zsn-pref-panel-writing" class="zsn-pref-panel zsn-hidden" hidden="hidden" role="tabpanel"
+              data-panel="writing" aria-labelledby="zsn-pref-tab-writing">
+      <html:section class="zsn-pref-card">
+        <html:div class="zsn-pref-card-head">
+          <html:h3 class="zsn-pref-section-title">公式、原文链接与 AI 联动</html:h3>
+        </html:div>
+
+        <html:div class="zsn-pref-row zsn-pref-select-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">浮动公式助手默认模式</html:span>
+            <html:span class="zsn-pref-desc">打开 ∑ 浮动公式面板时的默认公式类型。</html:span>
+          </html:span>
+          <html:div id="zsn-pref-math-display" class="zsn-pref-segment" role="radiogroup" aria-label="浮动公式助手默认模式">
+            <html:button id="zsn-pref-math-inline" type="button" class="zsn-pref-seg-btn" role="radio" data-value="inline">行内 $</html:button>
+            <html:button id="zsn-pref-math-block" type="button" class="zsn-pref-seg-btn" role="radio" data-value="block">块级 $$</html:button>
+          </html:div>
+        </html:div>
+
+        <html:label class="zsn-pref-row zsn-pref-toggle-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">复制含公式内容时自动兼容 Microsoft Word</html:span>
+            <html:span class="zsn-pref-desc">在笔记中按 Ctrl+C 复制公式或含公式段落时，自动写入 Word 原生 OMML 内嵌公式，粘贴到 Word 即可直接编辑（同时兼容粘贴回 Zotero 与纯文本 LaTeX）。</html:span>
+          </html:span>
+          <html:input id="zsn-pref-word-math-copy" type="checkbox" class="zsn-pref-switch" />
+        </html:label>
+
+        <html:label class="zsn-pref-row zsn-pref-toggle-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">笔记划词显示「链接原文」浮动按钮</html:span>
+            <html:span class="zsn-pref-desc">链接到 PDF 中选中的段落。未选中段落时，链接到当前页。</html:span>
+          </html:span>
+          <html:input id="zsn-pref-note-link" type="checkbox" class="zsn-pref-switch" />
+        </html:label>
+
+        <html:label class="zsn-pref-row zsn-pref-toggle-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">左侧笔记划词自动同步到右侧 Awesome GPT</html:span>
+            <html:span class="zsn-pref-desc">在笔记中选中文字（按住 Alt 可多段累加）自动附带到右侧 AI 提问区。</html:span>
+          </html:span>
+          <html:input id="zsn-pref-note-to-ai" type="checkbox" class="zsn-pref-switch" />
+        </html:label>
+
+        <html:label class="zsn-pref-row zsn-pref-toggle-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">右侧 AI 回答支持一键写入与划词写入笔记</html:span>
+            <html:span class="zsn-pref-desc">在 Awesome GPT 回答和划词工具栏中提供「写入笔记」入口。</html:span>
+          </html:span>
+          <html:input id="zsn-pref-ai-capture" type="checkbox" class="zsn-pref-switch" />
+        </html:label>
+      </html:section>
+    </html:div>
+
+    <html:div id="zsn-pref-panel-code" class="zsn-pref-panel zsn-hidden" hidden="hidden" role="tabpanel"
+              data-panel="code" aria-labelledby="zsn-pref-tab-code">
+      <html:section class="zsn-pref-card">
+        <html:div class="zsn-pref-card-head">
+          <html:h3 class="zsn-pref-section-title">代码块与语法高亮扩展</html:h3>
+          <html:span id="zsn-pref-builtin-count" class="zsn-pref-count-pill"></html:span>
+        </html:div>
+
+        <html:div class="zsn-pref-row zsn-pref-select-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">默认代码语言</html:span>
+            <html:span class="zsn-pref-desc">打开 &lt;/&gt; 代码块助手时的默认高亮语言，推荐使用自动识别。</html:span>
+          </html:span>
+          <html:select id="zsn-pref-code-lang" class="zsn-pref-select" aria-label="默认代码语言"></html:select>
+        </html:div>
+
+        <html:label class="zsn-pref-row zsn-pref-toggle-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">代码块内开启智能语法补全</html:span>
+            <html:span class="zsn-pref-desc">输入关键字、内置函数或当前代码标识符时弹出补全列表（也可按 Ctrl+Space 手动触发）。</html:span>
+          </html:span>
+          <html:input id="zsn-pref-code-autocomplete" type="checkbox" class="zsn-pref-switch" />
+        </html:label>
+
+        <html:div class="zsn-pref-row zsn-pref-col-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">自定义高亮语法文件（JSON / TextMate .tmLanguage.json）</html:span>
+            <html:span class="zsn-pref-desc">支持导入插件声明式 JSON 语法或 VS Code TextMate 语法文件，保存后立即在所有窗口生效。</html:span>
+          </html:span>
+
+          <html:div class="zsn-pref-grammar-toolbar">
+            <html:input id="zsn-pref-grammar-file" type="file" accept=".json,.tmLanguage.json,application/json" hidden="hidden" />
+            <html:button id="zsn-pref-grammar-import" type="button" class="zsn-pref-btn">导入语法文件…</html:button>
+            <html:button id="zsn-pref-grammar-sample" type="button" class="zsn-pref-btn">载入示例模板</html:button>
+            <html:button id="zsn-pref-grammar-save" type="button" class="zsn-pref-btn zsn-pref-btn-primary">校验并保存语法</html:button>
+          </html:div>
+
+          <html:textarea id="zsn-pref-grammar-input" class="zsn-pref-textarea" aria-label="自定义高亮语法" rows="7" spellcheck="false"
+                         placeholder="在此粘贴自定义语法 JSON 或 TextMate .tmLanguage.json 内容，或点击上方「导入语法文件…」"></html:textarea>
+          <html:div id="zsn-pref-grammar-status" class="zsn-pref-status" role="status"></html:div>
+
+          <html:div id="zsn-pref-grammar-list" class="zsn-pref-grammar-list"></html:div>
+        </html:div>
+      </html:section>
+    </html:div>
+
+    <html:div id="zsn-pref-panel-shortcuts" class="zsn-pref-panel zsn-hidden" hidden="hidden" role="tabpanel"
+              data-panel="shortcuts" aria-labelledby="zsn-pref-tab-shortcuts">
+      <html:section class="zsn-pref-card">
+        <html:div class="zsn-pref-card-head">
+          <html:h3 class="zsn-pref-section-title">常用快捷键</html:h3>
+        </html:div>
+        <html:div class="zsn-pref-kbd-grid">
+          <html:div class="zsn-pref-kbd-item">
+            <html:span class="zsn-pref-kbd-name">切换伴读笔记栏</html:span>
+            <html:span class="zsn-pref-kbd-keys"><html:kbd class="zsn-pref-kbd">Alt+Shift+N</html:kbd></html:span>
+          </html:div>
+          <html:div class="zsn-pref-kbd-item">
+            <html:span class="zsn-pref-kbd-name">插入/编辑公式</html:span>
+            <html:span class="zsn-pref-kbd-keys"><html:kbd class="zsn-pref-kbd">Alt+M</html:kbd> / <html:kbd class="zsn-pref-kbd">Ctrl+Shift+M</html:kbd></html:span>
+          </html:div>
+          <html:div class="zsn-pref-kbd-item">
+            <html:span class="zsn-pref-kbd-name">插入/编辑代码块</html:span>
+            <html:span class="zsn-pref-kbd-keys"><html:kbd class="zsn-pref-kbd">Alt+K</html:kbd> / <html:kbd class="zsn-pref-kbd">Ctrl+Shift+K</html:kbd></html:span>
+          </html:div>
+          <html:div class="zsn-pref-kbd-item">
+            <html:span class="zsn-pref-kbd-name">图片布局与缩放</html:span>
+            <html:span class="zsn-pref-kbd-keys"><html:kbd class="zsn-pref-kbd">单击图片</html:kbd></html:span>
+          </html:div>
+          <html:div class="zsn-pref-kbd-item">
+            <html:span class="zsn-pref-kbd-name">图片标注编辑</html:span>
+            <html:span class="zsn-pref-kbd-keys"><html:kbd class="zsn-pref-kbd">双击图片</html:kbd></html:span>
+          </html:div>
+          <html:div class="zsn-pref-kbd-item">
+            <html:span class="zsn-pref-kbd-name">图片画布撤回/复制</html:span>
+            <html:span class="zsn-pref-kbd-keys"><html:kbd class="zsn-pref-kbd">Ctrl+Z / C / V</html:kbd></html:span>
+          </html:div>
+        </html:div>
+      </html:section>
+
+      <html:section class="zsn-pref-card">
+        <html:div class="zsn-pref-card-head">
+          <html:h3 class="zsn-pref-section-title">核心能力</html:h3>
+        </html:div>
+        <html:div class="zsn-pref-pill-grid">
+          <html:span class="zsn-pref-feature-pill">左侧磁吸停靠 / 浮空</html:span>
+          <html:span class="zsn-pref-feature-pill">双笔记分屏互链</html:span>
+          <html:span class="zsn-pref-feature-pill">Word 式图文环绕</html:span>
+          <html:span class="zsn-pref-feature-pill">可视化 LaTeX 公式</html:span>
+          <html:span class="zsn-pref-feature-pill">Word 原生公式复制</html:span>
+          <html:span class="zsn-pref-feature-pill">PPT 级图片标注</html:span>
+          <html:span class="zsn-pref-feature-pill">TCAD / DFT 代码高亮</html:span>
+        </html:div>
+      </html:section>
+    </html:div>
   </html:div>
 </vbox>
