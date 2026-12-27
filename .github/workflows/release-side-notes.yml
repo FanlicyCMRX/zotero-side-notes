@@ -3,7 +3,7 @@ name: Release Zotero Side Notes
 on:
   push:
     tags:
-      - "zotero-side-notes-v*"
+      - "v*"
   workflow_dispatch:
 
 permissions:
@@ -12,16 +12,13 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: zotero-side-notes
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: zotero-side-notes/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -32,4 +29,4 @@ jobs:
         with:
           name: "Zotero Side Notes ${{ github.ref_name }}"
           generate_release_notes: true
-          files: zotero-side-notes/release/zotero-side-notes.xpi
+          files: release/zotero-side-notes.xpi

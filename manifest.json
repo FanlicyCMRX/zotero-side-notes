@@ -4,7 +4,7 @@
   "version": "1.1.0",
   "description": "Side-by-side companion notes workspace for Zotero.",
   "author": "FanlicyCMRX",
-  "homepage_url": "https://github.com/FanlicyCMRX/zotero-plugins/tree/main/zotero-side-notes",
+  "homepage_url": "https://github.com/FanlicyCMRX/zotero-side-notes",
   "icons": {
     "48": "chrome/content/icons/icon.svg",
     "96": "chrome/content/icons/icon.svg"
@@ -12,7 +12,7 @@
   "applications": {
     "zotero": {
       "id": "zotero-side-notes@fanlicycmrx.github.io",
-      "update_url": "https://raw.githubusercontent.com/FanlicyCMRX/zotero-plugins/main/zotero-side-notes/update.json",
+      "update_url": "https://raw.githubusercontent.com/FanlicyCMRX/zotero-side-notes/main/update.json",
       "strict_min_version": "7.0",
       "strict_max_version": "11.*"
     }

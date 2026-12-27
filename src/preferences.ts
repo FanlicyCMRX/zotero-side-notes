@@ -16,7 +16,7 @@ import {
 import { PREFERENCES_CSS } from "./preferencesStyles";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-const GITHUB_URL = "https://github.com/FanlicyCMRX/zotero-plugins/tree/main/zotero-side-notes";
+const GITHUB_URL = "https://github.com/FanlicyCMRX/zotero-side-notes";
 
 const CHECKBOXES = [
   ["always-on-top", "alwaysOnTop"],

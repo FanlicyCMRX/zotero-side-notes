@@ -455,7 +455,7 @@ test("GitHub button prefers Zotero.launchURL and falls back to the pane window",
   const launched: string[] = [];
   const zotero = (globalThis as any).Zotero;
   zotero.launchURL = (url: string) => launched.push(url);
-  const url = "https://github.com/FanlicyCMRX/zotero-plugins/tree/main/zotero-side-notes";
+  const url = "https://github.com/FanlicyCMRX/zotero-side-notes";
   initPreferencesPane(doc);
   button.emit("click");
   assert.deepEqual(launched, [url]);

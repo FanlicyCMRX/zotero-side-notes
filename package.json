@@ -1,13 +1,12 @@
 {
   "name": "zotero-side-notes",
   "version": "1.1.0",
-  "description": "Left-side native companion note workspace for Zotero 7–10 (v1.0.0) with dual-note split & linking, live visual LaTeX equations, PPT-style image annotation, and Typora-style syntax-highlighted code blocks.",
+  "description": "Left-side native companion note workspace for Zotero 7–10 with dual-note split & linking, live visual LaTeX equations, PPT-style image annotation, and Typora-style syntax-highlighted code blocks.",
   "author": "FanlicyCMRX",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/FanlicyCMRX/zotero-plugins.git",
-    "directory": "zotero-side-notes"
+    "url": "https://github.com/FanlicyCMRX/zotero-side-notes.git"
   },
   "private": true,
   "type": "module",

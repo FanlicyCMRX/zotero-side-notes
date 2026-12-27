@@ -1,6 +1,6 @@
-# Zotero Side Notes v1.0.0
+# Zotero Side Notes v1.1.0
 
-为 **Zotero 7–10** 打造的左侧原生伴读笔记工作区插件（v1.0.0 正式发行版）。
+为 **Zotero 7–10** 打造的左侧原生伴读笔记工作区插件。
 
 ## 效果展示
 
@@ -30,9 +30,13 @@
   - **AI 回答光标处精准写入**：支持一键将 AI 回答或划词内容插入笔记上次光标处，完整保留标题、列表、表格、代码与行内/块级公式。
 - **安全可逆、无损卸载**：不修改 Zotero 程序文件与数据库结构；禁用或卸载时自动同步保存笔记，并彻底清理 DOM、样式、事件监听与插件配置。
 
+## 从旧版升级
+
+已安装旧版的用户可在 Zotero 插件管理器中检查更新，无需卸载。旧版的独立仓库迁移版本为 v1.1.0，后续更新从本仓库获取。
+
 ## 安装方法
 
-1. 从 [GitHub Releases](https://github.com/FanlicyCMRX/zotero-plugins/releases) 下载最新版本的 `zotero-side-notes.xpi`（或本地构建 `release/zotero-side-notes.xpi`）。
+1. 从 [GitHub Releases](https://github.com/FanlicyCMRX/zotero-side-notes/releases) 下载最新版本的 `zotero-side-notes.xpi`（或本地构建 `release/zotero-side-notes.xpi`）。
 2. 打开 Zotero → 菜单栏 **工具 (Tools) → 插件 (Plugins)**。
 3. 点击右上角齿轮图标 → **Install Plugin From File...** → 选择 `zotero-side-notes.xpi`。
 4. 打开任意一篇 PDF 论文，左侧伴读笔记栏会自动展开；未安装 Ethereal Style 时，可点击 **PDF 工具栏左上角（侧边栏图标旁）的伴读笔记按钮**，或在收起后点击**阅读器左边缘展开把手**一键展开/收起（若装有 Style 竖向边栏，则自动无缝融合至左侧竖栏）。
