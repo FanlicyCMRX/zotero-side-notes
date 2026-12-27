@@ -3,7 +3,7 @@ import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
-// Validate required Zotero 7–10 manifest keys (Zotero's Extension.sys.mjs hard-requires update_url).
+// Validate required Zotero 7–11 manifest keys (Zotero's Extension.sys.mjs hard-requires update_url).
 const manifest = JSON.parse(await readFile("manifest.json", "utf8"));
 const zoteroApp = manifest?.applications?.zotero;
 for (const key of ["id", "update_url", "strict_min_version", "strict_max_version"]) {
