@@ -1,5 +1,7 @@
 # Zotero Side Notes v1.1.0
 
+[![Zotero 中文社区 · 已收录](https://zotero-chinese.com/badges/listed.svg)](https://zotero-chinese.com/plugins/FanlicyCMRX/zotero-side-notes)
+
 Zotero Side Notes 在阅读器左侧提供原生笔记工作区，支持 **Zotero 7–11**。
 
 v1.1.0 已在 Windows 版 Zotero 11.0 上实测通过。使用原生笔记无需安装 Better Notes。若要使用 Better Notes 的增强功能，请确认其版本也支持当前 Zotero。
