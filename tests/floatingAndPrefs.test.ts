@@ -1,9 +1,15 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   attachFloatingController, clampFloatRect, DOCK_SNAP_THRESHOLD_X, resizeFloatRect, shouldSnapToDock,
 } from "../src/pane/floatingController";
-import { clearAllPrefs, getPref, readBindings, readCustomCodeGrammars, setPref, writeBindings } from "../src/prefs";
+import {
+  clearAllPrefs, DEFAULT_OCR_ENDPOINTS, flushPrefs, getPref, readBindings, readCustomCodeGrammars,
+  readOcrProfiles, setPref, writeBindings,
+} from "../src/prefs";
+import { getFormulaOcrConfig } from "../src/math/formulaOcr";
+import { PIX2TEXT_INSTALL_COMMAND, stopManagedPix2TextServer } from "../src/math/pix2textServer";
 import { initPreferencesPane } from "../src/preferences";
 import { PREFERENCES_CSS } from "../src/preferencesStyles";
 import { listAvailableLanguages, registerCustomGrammars, SAMPLE_CUSTOM_GRAMMAR_JSON } from "../src/code/syntaxEngine";
@@ -315,11 +321,11 @@ test("outside clicks hide only unpinned floating panes and exempt related contro
   controller.destroy();
 });
 
-function mockPrefs(t: TestContext) {
+function mockPrefs(t: TestContext, snapshot?: Map<string, unknown>) {
   const env = globalThis as any;
   const { Zotero, Services, document } = env;
   t.after(() => { Object.assign(env, { Zotero, Services, document }); });
-  const values = new Map<string, unknown>();
+  const values = new Map<string, unknown>(snapshot);
   env.Services = undefined;
   env.Zotero = { Prefs: {
     get(key: string, global: boolean) { assert.equal(global, true); return values.get(key); },
@@ -349,6 +355,51 @@ test("v0.5 preferences default, round-trip and clear on uninstall without branch
   assert.equal(values.size, 0);
 });
 
+test("flushPrefs saves the default file and tolerates unavailable preference services", t => {
+  mockPrefs(t);
+  const env = globalThis as any;
+  const calls: unknown[] = [];
+  flushPrefs();
+  env.Services = { prefs: { savePrefFile(file: unknown) { calls.push(file); } } };
+  flushPrefs();
+  assert.deepEqual(calls, [null]);
+  env.Services.prefs.savePrefFile = () => { throw Error("unavailable"); };
+  assert.doesNotThrow(flushPrefs);
+});
+
+test("OCR preferences validate stored types, round-trip and reset on uninstall", t => {
+  const values = mockPrefs(t);
+  assert.equal(getPref("formulaOcrProfiles"), "{}");
+  setPref("formulaOcrProfiles", "{");
+  assert.deepEqual(readOcrProfiles(), {});
+  setPref("formulaOcrProfiles", '{"openai":{"endpoint":false,"keys":{"x":42}},"unknown":{}}');
+  assert.deepEqual(readOcrProfiles(), { openai: { keys: {} } });
+  assert.equal(getPref("formulaOcrPix2TextAutoStart"), true);
+  assert.equal(getPref("formulaOcrPix2TextPath"), "");
+  setPref("formulaOcrPix2TextAutoStart", false);
+  setPref("formulaOcrPix2TextPath", "/local/bin/p2t");
+  assert.equal(getPref("formulaOcrPix2TextAutoStart"), false);
+  assert.equal(getPref("formulaOcrPix2TextPath"), "/local/bin/p2t");
+  const initial = { provider: "openai", endpoint: "https://api.openai.com/v1", apiKey: "", model: "gpt-4o-mini" };
+  assert.deepEqual(getFormulaOcrConfig(), initial);
+  values.set(PREF_BRANCH + "formulaOcrProvider", "unsupported");
+  values.set(PREF_BRANCH + "formulaOcrApiKey", 42);
+  values.set(PREF_BRANCH + "formulaOcrEndpoint", false);
+  assert.deepEqual(getFormulaOcrConfig(), initial);
+  setPref("formulaOcrProvider", "simpletex");
+  setPref("formulaOcrEndpoint", "https://example.org/api");
+  setPref("formulaOcrApiKey", "abc");
+  setPref("formulaOcrModel", "vision");
+  assert.deepEqual(getFormulaOcrConfig(), {
+    provider: "simpletex", endpoint: "https://example.org/api", apiKey: "abc", model: "vision",
+  });
+  clearAllPrefs();
+  assert.equal(values.size, 0);
+  assert.deepEqual(getFormulaOcrConfig(), initial);
+  assert.equal(getPref("formulaOcrPix2TextAutoStart"), true);
+  assert.equal(getPref("formulaOcrPix2TextPath"), "");
+});
+
 test("Word math copy ignores malformed stored values and reads native booleans", t => {
   const values = mockPrefs(t);
   values.set(PREF_BRANCH + "enableWordMathCopy", "false");
@@ -367,8 +418,8 @@ class PrefNode extends FakeNode {
   replaceChildren() { this.children.clear(); }
 }
 
-function paneFixture(t: TestContext) {
-  mockPrefs(t);
+function paneFixture(t: TestContext, snapshot?: Map<string, unknown>) {
+  const values = mockPrefs(t, snapshot);
   const root = new PrefNode("vbox"), head = new PrefNode("head");
   const nodes = new Map<string, PrefNode>();
   const add = (id: string) => {
@@ -377,7 +428,7 @@ function paneFixture(t: TestContext) {
     nodes.set(node.id, node);
     return node;
   };
-  const names = ["workspace", "writing", "code", "shortcuts"];
+  const names = ["workspace", "writing", "ocr", "code", "shortcuts"];
   const tabs = names.map(name => {
     const tab = add("tab-" + name);
     tab.setAttribute("data-tab", name);
@@ -402,8 +453,288 @@ function paneFixture(t: TestContext) {
       return new PrefNode(tag);
     },
   } as unknown as Document;
-  return { root, head, doc, add, names, tabs, panels, opened };
+  return { root, head, doc, add, names, tabs, panels, opened, values };
 }
+
+function ocrFixture(t: TestContext, snapshot?: Map<string, unknown>) {
+  const { doc, add, root, values } = paneFixture(t, snapshot);
+  const providers = {
+    openai: add("ocr-provider-openai"),
+    simpletex: add("ocr-provider-simpletex"),
+    pix2text: add("ocr-provider-pix2text"),
+  };
+  const presets = add("ocr-presets");
+  const chips = { ollama: new PrefNode("button"), zhipu: new PrefNode("button"), openai: new PrefNode("button") };
+  for (const [name, chip] of Object.entries(chips)) chip.setAttribute("data-preset", name);
+  Object.assign(presets, {
+    querySelectorAll: (s: string) => s === ".zsn-pref-preset-chip" ? Object.values(chips) : [],
+  });
+  const endpoint = add("ocr-endpoint"), key = add("ocr-apikey");
+  const model = add("ocr-model"), row = add("ocr-model-row");
+  const button = add("ocr-test"), status = add("ocr-status");
+  const p2t = {
+    box: add("ocr-p2t-box"), auto: add("ocr-p2t-autostart"), path: add("ocr-p2t-path"),
+    detect: add("ocr-p2t-detect"), badge: add("ocr-p2t-badge"), start: add("ocr-p2t-start"),
+    stop: add("ocr-p2t-stop"), copy: add("ocr-p2t-copy-cmd"),
+  };
+  const win = {
+    URL, AbortController, fetch: async () => ({ status: 503 }),
+    IOUtils: { exists: async (path: string) => path === "/local/bin/p2t" },
+  };
+  (globalThis as any).Zotero.getMainWindow = () => win;
+  const updates: ReturnType<typeof getFormulaOcrConfig>[] = [];
+  (globalThis as any).Zotero.SideNotes = { syncPrefs() { updates.push(getFormulaOcrConfig()); } };
+  initPreferencesPane(doc);
+  initPreferencesPane(doc);
+  function checkProvider(active: keyof typeof providers) {
+    assert.equal(getPref("formulaOcrProvider"), active);
+    for (const [name, radio] of Object.entries(providers)) {
+      assert.equal(radio.listeners.get("click")?.size, 1);
+      assert.equal(radio.classList.contains("zsn-active"), name === active);
+      assert.equal(radio.getAttribute("aria-checked"), String(name === active));
+    }
+    assert.equal(row.hidden, active !== "openai");
+    assert.equal(p2t.box.hidden, active !== "pix2text");
+    assert.equal(presets.hidden, active !== "openai");
+    assert.equal((key as any).disabled, active === "pix2text");
+  }
+  return { doc, win, p2t, providers, chips, endpoint, key, model, button, status, updates, checkProvider, root, values };
+}
+
+test("flushed OCR profiles survive a new pane and prefs store with credentials scoped by exact URL", async t => {
+  const first = ocrFixture(t);
+  let disk = new Map<string, unknown>();
+  (globalThis as any).Services = { prefs: { savePrefFile() { disk = new Map(first.values); } } };
+  first.key.value = "cloud";
+  first.key.emit("input");
+  first.chips.ollama.emit("click");
+  first.key.value = "local";
+  first.key.emit("input");
+  first.providers.simpletex.emit("click");
+  first.endpoint.value = "https://example.org/simple";
+  first.endpoint.emit("change");
+  first.key.value = "token";
+  first.key.emit("input");
+  first.providers.openai.emit("click");
+  first.providers.pix2text.emit("click");
+  first.endpoint.value = "http://127.0.0.1:18503/pix2text";
+  first.endpoint.emit("input");
+  await new Promise(resolve => setImmediate(resolve));
+
+  const pane = ocrFixture(t, disk);
+  pane.checkProvider("pix2text");
+  assert.equal(pane.endpoint.value, "http://127.0.0.1:18503/pix2text");
+  assert.equal(pane.key.value, "");
+  pane.providers.openai.emit("click");
+  pane.checkProvider("openai");
+  const ollama = "http://127.0.0.1:11434/v1";
+  assert.equal(pane.endpoint.value, ollama);
+  assert.equal(pane.model.value, "qwen2.5vl:7b");
+  assert.equal(pane.key.value, "local");
+  for (const url of [ollama + "/", "https://another.example.org/v1"]) {
+    pane.endpoint.value = url;
+    pane.endpoint.emit("input");
+    assert.equal(pane.key.value, "");
+    assert.equal(getPref("formulaOcrApiKey"), "");
+  }
+  pane.chips.openai.emit("click");
+  assert.equal(pane.key.value, "cloud");
+  pane.providers.simpletex.emit("click");
+  assert.equal(pane.endpoint.value, "https://example.org/simple");
+  assert.equal(pane.key.value, "token");
+  pane.key.value = "";
+  pane.key.emit("input");
+  assert.deepEqual(readOcrProfiles().simpletex?.keys, {});
+});
+
+test("showing refreshes active OCR controls and Pix2Text status after external changes", async t => {
+  const pane = ocrFixture(t);
+  setPref("formulaOcrProvider", "pix2text");
+  setPref("formulaOcrEndpoint", DEFAULT_OCR_ENDPOINTS.pix2text);
+  setPref("formulaOcrPix2TextPath", "/local/bin/p2t");
+  pane.status.textContent = "old";
+  pane.root.emit("showing");
+  pane.checkProvider("pix2text");
+  assert.equal(pane.status.textContent, "");
+  assert.equal(pane.p2t.path.value, "/local/bin/p2t");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(pane.p2t.badge.classList.contains("zsn-is-stopped"));
+});
+
+test("Pix2Text settings follow provider selection and bind detection, start, stop and clipboard actions once", async t => {
+  const { doc, win, p2t, providers, checkProvider, status, endpoint } = ocrFixture(t);
+  t.after(stopManagedPix2TextServer);
+  const markup = readFileSync("chrome/content/preferences.xhtml", "utf8");
+  assert.match(markup, /zsn-pref-ocr-fields[\s\S]*id="zsn-pref-ocr-p2t-box" class="zsn-pref-p2t-box" hidden="hidden"[\s\S]*zsn-pref-ocr-actions/);
+  for (const node of Object.values(p2t)) assert.ok(markup.includes('id="' + node.id + '"'));
+  for (const node of [p2t.detect, p2t.start, p2t.stop, p2t.copy]) assert.equal(node.listeners.get("click")?.size, 1);
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  checkProvider("openai");
+  providers.pix2text.emit("click");
+  checkProvider("pix2text");
+  await tick();
+  assert.ok(p2t.badge.classList.contains("zsn-is-missing"));
+  assert.equal(p2t.auto.checked, true);
+  p2t.auto.checked = false;
+  p2t.auto.emit("change");
+  assert.equal(getPref("formulaOcrPix2TextAutoStart"), false);
+  p2t.path.value = " /wrong/path ";
+  p2t.path.emit("input");
+  assert.equal(getPref("formulaOcrPix2TextPath"), "/wrong/path");
+  p2t.path.emit("change");
+  let kills = 0, running = false;
+  Object.assign(win, { ChromeUtils: { import: () => ({ Subprocess: {
+    pathSearch: async () => "/local/bin/p2t",
+    call: async () => {
+      running = true;
+      return { wait: () => new Promise(() => {}), kill() { kills++; running = false; } };
+    },
+  } }) } });
+  win.fetch = async () => ({ status: running ? 200 : 503 });
+  const saved: unknown[] = [];
+  (globalThis as any).Services = { prefs: { savePrefFile(file: unknown) {
+    saved.push([file, getPref("formulaOcrPix2TextPath")]);
+  } } };
+  p2t.detect.emit("click");
+  await tick();
+  assert.deepEqual(saved, [[null, "/local/bin/p2t"]]);
+  assert.equal(p2t.path.value, "/local/bin/p2t");
+  assert.equal(getPref("formulaOcrPix2TextPath"), p2t.path.value);
+  assert.ok(p2t.badge.classList.contains("zsn-is-stopped"));
+  const click = (node: PrefNode) => [...node.listeners.get("click")!][0]();
+  const started = click(p2t.start);
+  assert.ok(p2t.badge.classList.contains("zsn-is-starting"));
+  await started;
+  await tick();
+  assert.ok(p2t.badge.classList.contains("zsn-is-running"));
+  assert.equal((p2t.stop as any).disabled, false);
+  await click(p2t.stop);
+  await tick();
+  assert.equal(kills, 1);
+  assert.ok(p2t.badge.classList.contains("zsn-is-stopped"));
+  const copies: string[] = [];
+  Object.assign(doc.defaultView!, {
+    navigator: { clipboard: { writeText: (s: string) => copies.push(s) } },
+    Components: {
+      classes: { "@mozilla.org/widget/clipboardhelper;1": {
+        getService: () => ({ copyString: (s: string) => copies.push(s) }),
+      } },
+      interfaces: { nsIClipboardHelper: {} },
+    },
+  });
+  await click(p2t.copy);
+  assert.match(status.textContent, /已复制/);
+  Object.assign(doc.defaultView!, { navigator: {} });
+  await click(p2t.copy);
+  assert.deepEqual(copies, [PIX2TEXT_INSTALL_COMMAND, PIX2TEXT_INSTALL_COMMAND]);
+  endpoint.value = "https://example.org/pix2text";
+  endpoint.emit("change");
+  await tick();
+  assert.match(p2t.badge.textContent, /外部服务/);
+  assert.equal((p2t.stop as any).disabled, true);
+  providers.simpletex.emit("click");
+  checkProvider("simpletex");
+});
+
+test("OCR provider buttons isolate Ollama, remember custom URLs and restore the OpenAI model", t => {
+  const { providers, endpoint, key, model, updates, checkProvider } = ocrFixture(t);
+  checkProvider("openai");
+  assert.equal(endpoint.value, DEFAULT_OCR_ENDPOINTS.openai);
+  assert.equal(model.value, "gpt-4o-mini");
+  const ollama = "http://127.0.0.1:11434/v1";
+  endpoint.value = ollama;
+  endpoint.emit("input");
+  endpoint.emit("change");
+  model.value = "custom-vision";
+  model.emit("change");
+  key.value = "local";
+  key.emit("input");
+  assert.equal(updates.length, 3);
+  assert.deepEqual(updates[2], getFormulaOcrConfig());
+
+  for (const name of ["pix2text", "simpletex"] as const) {
+    providers[name].emit("click");
+    checkProvider(name);
+    assert.equal(endpoint.value, DEFAULT_OCR_ENDPOINTS[name]);
+    assert.equal(getPref("formulaOcrEndpoint"), DEFAULT_OCR_ENDPOINTS[name]);
+    assert.equal(key.value, "");
+    assert.match((key as any).placeholder, name === "simpletex" ? /Token/ : /无需/);
+    assert.deepEqual(updates.at(-1), getFormulaOcrConfig());
+    endpoint.value = "https://example.org/" + name;
+    endpoint.emit("change");
+    setPref("formulaOcrModel", "other");
+    providers.openai.emit("click");
+    checkProvider("openai");
+    assert.equal(endpoint.value, ollama);
+    assert.equal(model.value, "custom-vision");
+    assert.equal(key.value, "local");
+    assert.deepEqual(updates.at(-1), getFormulaOcrConfig());
+  }
+  for (const name of ["pix2text", "simpletex"] as const) {
+    providers[name].emit("click");
+    assert.equal(endpoint.value, "https://example.org/" + name);
+    assert.equal(key.value, "");
+  }
+  endpoint.value = ollama;
+  endpoint.emit("input");
+  assert.equal(key.value, "");
+  endpoint.value = "";
+  endpoint.emit("input");
+  providers.openai.emit("click");
+  providers.simpletex.emit("click");
+  assert.equal(endpoint.value, DEFAULT_OCR_ENDPOINTS.simpletex);
+});
+
+test("OCR keys follow the service address and edits clear connection test feedback", async t => {
+  const { button, status, endpoint, key, updates } = ocrFixture(t);
+  button.emit("click");
+  assert.match(status.textContent, /测试连接中/);
+  await Promise.resolve();
+  assert.match(status.textContent, /未配置 API Key/);
+  assert.ok(status.classList.contains("zsn-error"));
+  key.value = " secret ";
+  key.emit("input");
+  assert.equal(updates.at(-1)?.apiKey, "secret");
+  assert.equal(status.textContent, "");
+  endpoint.value = "https://another.example.org/v1";
+  endpoint.emit("input");
+  assert.equal(key.value, "");
+  assert.equal(updates.at(-1)?.apiKey, "");
+  endpoint.value = DEFAULT_OCR_ENDPOINTS.openai;
+  endpoint.emit("input");
+  assert.equal(key.value, "secret");
+  assert.equal(getPref("formulaOcrApiKey"), "secret");
+});
+
+test("OCR quick-fill presets sync endpoint and model together and isolate keys", t => {
+  const { chips, providers, endpoint, model, key, status, updates, checkProvider } = ocrFixture(t);
+  key.value = "openai-key";
+  key.emit("input");
+  for (const [name, url, vision] of [
+    ["ollama", "http://127.0.0.1:11434/v1", "qwen2.5vl:7b"],
+    ["zhipu", "https://open.bigmodel.cn/api/paas/v4", "glm-4v-flash"],
+    ["openai", "https://api.openai.com/v1", "gpt-4o-mini"],
+  ] as const) {
+    const count = updates.length;
+    status.textContent = "old result";
+    chips[name].emit("click");
+    checkProvider("openai");
+    assert.equal(endpoint.value, url);
+    assert.equal(model.value, vision);
+    assert.equal(status.textContent, "");
+    assert.equal(updates.length, count + 1);
+    assert.deepEqual(updates.at(-1), {
+      provider: "openai", endpoint: url, model: vision, apiKey: name === "openai" ? "openai-key" : "",
+    });
+    providers.pix2text.emit("click");
+    checkProvider("pix2text");
+    assert.equal(endpoint.value, DEFAULT_OCR_ENDPOINTS.pix2text);
+    providers.openai.emit("click");
+    checkProvider("openai");
+    assert.equal(endpoint.value, url);
+    assert.equal(model.value, vision);
+  }
+});
 
 for (const hasHead of [true, false]) {
   test(`pane injects and reuses one XHTML style ${hasHead ? "with" : "without"} a document head`, t => {
@@ -422,6 +753,9 @@ for (const hasHead of [true, false]) {
 
 test("tabs keep selection, visibility and hidden classes in sync across repeated initialization", t => {
   const { doc, tabs, panels, names } = paneFixture(t);
+  const markup = readFileSync("chrome/content/preferences.xhtml", "utf8");
+  assert.deepEqual(Array.from(markup.matchAll(/data-tab="([^"]+)"/g), m => m[1]), names);
+  assert.deepEqual(Array.from(markup.matchAll(/data-panel="([^"]+)"/g), m => m[1]), names);
   initPreferencesPane(doc);
   function check(active: string) {
     names.forEach((name, i) => {
@@ -431,7 +765,7 @@ test("tabs keep selection, visibility and hidden classes in sync across repeated
     });
   }
   check("workspace");
-  for (const i of [1, 2, 3, 0]) {
+  for (const i of [1, 2, 3, 4, 0]) {
     tabs[i].emit("click");
     initPreferencesPane(doc);
     check(names[i]);
@@ -442,7 +776,7 @@ test("tabs keep selection, visibility and hidden classes in sync across repeated
     focus() { focused = index; },
     click() { tab.emit("click"); },
   }));
-  for (const [key, index] of [["ArrowLeft", 3], ["ArrowRight", 0], ["End", 3], ["Home", 0]] as const) {
+  for (const [key, index] of [["ArrowLeft", 4], ["ArrowRight", 0], ["End", 4], ["Home", 0]] as const) {
     for (const handle of tabs[focused].listeners.get("keydown")!) handle({ key, preventDefault() {} });
     assert.equal(focused, index);
     check(names[index]);

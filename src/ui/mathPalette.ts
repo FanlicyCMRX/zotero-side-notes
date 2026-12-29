@@ -17,8 +17,23 @@ import {
   MATH_SYMBOL_GROUPS,
 } from "./mathCatalog";
 import { createInteractiveMathPreview } from "./mathPreview";
+import { prewarmFormulaOcr, recognizeFormulaFromImage } from "../math/formulaOcr";
+import { captureWindowRegion } from "../math/regionCapture";
 
 const PALETTE_ID = "zsn-math-palette";
+
+function imageFile(data: DataTransfer | null) {
+  if (!data) return null;
+  for (const file of Array.from(data.files ?? [])) {
+    if (file.type.startsWith("image/")) return file;
+  }
+  for (const item of Array.from(data.items ?? [])) {
+    if (!item.type.startsWith("image/")) continue;
+    const file = item.getAsFile();
+    if (file) return file;
+  }
+  return null;
+}
 
 export function createMathPalette(
   win: any,
@@ -93,7 +108,15 @@ export function createMathPalette(
   closeBtn.setAttribute("aria-label", "关闭公式面板");
   closeBtn.appendChild(createSvgIcon(doc, ["M18 6 6 18", "M6 6l12 12"], 13, "2"));
 
-  header.append(titleWrap, segWrap, closeBtn);
+  const snipBtn = createHtml(doc, "button", "zsn-mp-ocr-btn");
+  snipBtn.type = "button";
+  snipBtn.title = "框选截图识别公式 (Alt+S) · 也支持直接 Ctrl+V 粘贴公式截图";
+  snipBtn.setAttribute("aria-label", "截图识别公式");
+  const snipLabel = createHtml(doc, "span");
+  snipLabel.textContent = "截图识别";
+  snipBtn.append(createSvgIcon(doc, ["M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3",
+    "M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3", "M4 12h16"]), snipLabel);
+  header.append(titleWrap, snipBtn, segWrap, closeBtn);
 
   // 2. Symbol Ribbon Section (like Word's left Symbols panel)
   const symbolSection = createHtml(doc, "div", "zsn-mp-section");
@@ -158,7 +181,14 @@ export function createMathPalette(
     getDisplayMode: () => displayMode,
   });
   cleanup.add(mathPreview.destroy);
-  composerWrap.append(mathPreview.el, editorBox, footer);
+  const ocrStatus = createHtml(doc, "div", "zsn-mp-ocr-status");
+  ocrStatus.hidden = true;
+  ocrStatus.setAttribute("role", "status");
+  const ocrMsg = createHtml(doc, "span", "zsn-mp-ocr-msg");
+  const ocrAction = createHtml(doc, "button", "zsn-mp-ocr-action");
+  ocrAction.type = "button";
+  ocrStatus.append(ocrMsg, ocrAction);
+  composerWrap.append(mathPreview.el, editorBox, ocrStatus, footer);
 
   palette.append(header, symbolSection, structSection, composerWrap);
   (doc.body || doc.documentElement).appendChild(palette);
@@ -201,12 +231,18 @@ export function createMathPalette(
     if (notifyCancel) callbacks.onCancelEdit?.(prevToken);
   };
 
+  // Record programmatic edits in the same history as typing in the textarea.
+  function notifyComposerInput() {
+    const EventCtor = win.Event ?? Event;
+    composer.dispatchEvent(new EventCtor("input", { bubbles: true }));
+  }
+
   const applyTemplateToComposer = (template: string, preferDisplay?: boolean) => {
-    if (mathPreview.applyTemplate(template)) return;
     if (preferDisplay && !editSession && !displayMode && !composer.value.trim()) {
       displayMode = true;
       syncModeUI();
     }
+    if (mathPreview.applyTemplate(template)) return;
     const start = composer.selectionStart ?? composer.value.length;
     const end = composer.selectionEnd ?? composer.value.length;
     const next = applyMathTemplate(composer.value, start, end, template);
@@ -217,7 +253,7 @@ export function createMathPalette(
     } catch {
       // Ignore selection range errors on detached inputs
     }
-    mathPreview.update();
+    notifyComposerInput();
   };
 
   const renderSymbols = () => {
@@ -363,7 +399,138 @@ export function createMathPalette(
     }
   };
 
+  let ocr: AbortController | null = null;
+  let prewarmController: AbortController | undefined;
+  let focusTimer: number | undefined;
+  let capturing = false;
+
+  function cancelPendingFocus() {
+    if (focusTimer !== undefined) win.clearTimeout?.(focusTimer);
+    focusTimer = undefined;
+  }
+
+  function prepareOpen() {
+    cancelOcr();
+    cancelPendingFocus();
+    prewarmController?.abort();
+    const Controller = win.AbortController ?? globalThis.AbortController;
+    if (!Controller) return;
+    prewarmController = new Controller() as AbortController;
+    void prewarmFormulaOcr({ signal: prewarmController.signal });
+  }
+
+  function showOcr(state: "loading" | "ok" | "error", message: string) {
+    ocrStatus.hidden = false;
+    for (const name of ["loading", "ok", "error"]) {
+      ocrStatus.classList.toggle("zsn-is-" + name, state === name);
+    }
+    ocrMsg.textContent = message;
+    ocrAction.hidden = state === "ok";
+    ocrAction.textContent = state === "loading" ? "取消" : "前往设置";
+  }
+
+  function cancelOcr() {
+    ocr?.abort();
+    ocr = null;
+    capturing = false;
+    ocrStatus.hidden = true;
+    snipBtn.classList.remove("zsn-is-busy");
+    palette.classList.remove("zsn-mp-drop-active");
+  }
+
+  async function runOcr(file?: File) {
+    if (!openState || capturing) return;
+    cancelOcr();
+    const Controller = win.AbortController ?? globalThis.AbortController;
+    const controller: AbortController = new Controller();
+    ocr = controller;
+    const { signal } = controller;
+    capturing = !file;
+    snipBtn.classList.add("zsn-is-busy");
+    showOcr("loading", "识别公式中…");
+    try {
+      const image = file
+        ? { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type }
+        : await captureWindowRegion(win, { hideElements: [palette], signal });
+      if (signal.aborted) return;
+      capturing = false;
+      if (!image) {
+        ocrStatus.hidden = true;
+        if (doc.hasFocus?.()) composer.focus();
+        return;
+      }
+      const { latex, preferDisplay } = await recognizeFormulaFromImage(image, undefined, { signal });
+      if (signal.aborted) return;
+      mathPreview.closeInlineEditor(false);
+      const empty = !composer.value.trim();
+      const start = empty ? 0 : composer.selectionStart;
+      const end = empty ? composer.value.length : composer.selectionEnd;
+      composer.value = composer.value.slice(0, start) + latex + composer.value.slice(end);
+      composer.focus();
+      composer.setSelectionRange(start + latex.length, start + latex.length);
+      notifyComposerInput();
+      if (empty && preferDisplay && !editSession && !displayMode) {
+        displayMode = true;
+        syncModeUI();
+      }
+      showOcr("ok", "已填入识别结果");
+    } catch (error) {
+      if (!signal.aborted) showOcr("error", error instanceof Error ? error.message : "无法读取公式图片");
+    } finally {
+      if (ocr === controller) {
+        capturing = false;
+        ocr = null;
+        snipBtn.classList.remove("zsn-is-busy");
+      }
+    }
+  }
+
+  cleanup.addListener(snipBtn, "mousedown", e => e.preventDefault());
+  cleanup.addListener(snipBtn, "click", () => void runOcr());
+  cleanup.addListener(ocrAction, "click", () => {
+    if (ocr) return cancelOcr();
+    const pane = "zotero-side-notes-prefpane";
+    const internal = win.Zotero?.Utilities?.Internal;
+    if (internal?.openPreferences) internal.openPreferences(pane);
+    else win.openPreferences?.(pane);
+  });
+  const pasteImage = (event: Event) => {
+    if (!openState || event.defaultPrevented) return;
+    const file = imageFile((event as ClipboardEvent).clipboardData);
+    if (!file) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void runOcr(file);
+  };
+  cleanup.addListener(composer, "paste", pasteImage);
+  cleanup.addListener(palette, "paste", pasteImage);
+  cleanup.addListener(palette, "dragover", event => {
+    const data = (event as DragEvent).dataTransfer;
+    if (!data || !openState) return;
+    const items = Array.from(data.items ?? []);
+    if (!items.some(item => item.type.startsWith("image/")) &&
+        !Array.from(data.files ?? []).some(file => file.type.startsWith("image/")) &&
+        !(items.length === 0 && data.types?.includes("Files"))) return;
+    event.preventDefault();
+    data.dropEffect = "copy";
+    palette.classList.add("zsn-mp-drop-active");
+  });
+  cleanup.addListener(palette, "dragleave", event => {
+    if (!palette.contains((event as DragEvent).relatedTarget as Node | null)) {
+      palette.classList.remove("zsn-mp-drop-active");
+    }
+  });
+  cleanup.addListener(palette, "drop", event => {
+    palette.classList.remove("zsn-mp-drop-active");
+    const file = imageFile((event as DragEvent).dataTransfer);
+    if (!file || !openState) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void runOcr(file);
+  });
+
   const open = (anchorRect?: DOMRect | null) => {
+    prepareOpen();
     if (editSession) exitEditMode(true);
     openState = true;
     palette.hidden = false;
@@ -373,6 +540,7 @@ export function createMathPalette(
   };
 
   const openEdit = (session: MathEditSession, anchorRect?: DOMRect | null) => {
+    prepareOpen();
     if (editSession) {
       if (editSession.token !== session.token) {
         callbacks.onCancelEdit?.(editSession.token);
@@ -390,12 +558,17 @@ export function createMathPalette(
     positionPalette(anchorRect);
     focusComposer(false);
     // Re-assert focus on the next tick in case the iframe double-click completes after chrome focus.
-    win.setTimeout?.(() => {
-      if (openState && editSession?.token === session.token) focusComposer(false);
+    focusTimer = win.setTimeout?.(() => {
+      focusTimer = undefined;
+      if (openState && editSession?.token === session.token && !mathPreview.isInlineEditing()) focusComposer(false);
     }, 0);
   };
 
   const close = () => {
+    cancelPendingFocus();
+    prewarmController?.abort();
+    prewarmController = undefined;
+    cancelOcr();
     mathPreview.closeInlineEditor(false);
     if (editSession) exitEditMode(true);
     openState = false;
@@ -421,9 +594,10 @@ export function createMathPalette(
 
   cleanup.addListener(clearBtn, "mousedown", (e) => e.preventDefault());
   cleanup.addListener(clearBtn, "click", () => {
+    cancelOcr();
     mathPreview.closeInlineEditor(false);
     composer.value = "";
-    mathPreview.update();
+    notifyComposerInput();
     composer.focus();
   });
   cleanup.addListener(nativeBtn, "mousedown", (e) => e.preventDefault());
@@ -438,6 +612,7 @@ export function createMathPalette(
 
   cleanup.addListener(composer, "keydown", (ev) => {
     const e = ev as KeyboardEvent;
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -450,15 +625,24 @@ export function createMathPalette(
   });
 
   cleanup.addListener(win, "keydown", (ev) => {
-    if (!openState) return;
+    if (!openState || capturing) return;
     const e = ev as KeyboardEvent;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (mathPreview.isInlineEditing() && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      void submitFormula();
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) void runOcr();
+      return;
+    }
     if (e.key === "Escape") {
-      if (mathPreview.isInlineEditing()) {
-        e.preventDefault();
-        e.stopPropagation();
-        mathPreview.closeInlineEditor(true);
-        return;
-      }
+      // In capture phase leave the first Escape to the preview's range handler.
+      if (mathPreview.isInlineEditing() && composer.selectionStart < composer.selectionEnd) return;
       e.preventDefault();
       e.stopPropagation();
       close();

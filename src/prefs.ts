@@ -1,7 +1,13 @@
-import { PREF_BRANCH, type BindingState, type CustomCodeGrammar, type FloatRect, type SideNotesPrefs } from "./types";
+import { PREF_BRANCH, type BindingState, type CustomCodeGrammar, type FloatRect, type FormulaOcrProvider, type SideNotesPrefs } from "./types";
 import { PANE_DEFAULT_WIDTH } from "./utils";
 
 const env = globalThis as any;
+export const DEFAULT_OCR_ENDPOINTS: Record<FormulaOcrProvider, string> = {
+  openai: "https://api.openai.com/v1",
+  simpletex: "https://server.simpletex.cn/api/latex_ocr",
+  pix2text: "http://127.0.0.1:8503/pix2text",
+};
+
 const DEFAULT_PREFS: SideNotesPrefs = {
   width: PANE_DEFAULT_WIDTH,
   collapsed: false,
@@ -16,6 +22,13 @@ const DEFAULT_PREFS: SideNotesPrefs = {
   alwaysOnTop: true,
   snapToDock: true,
   mathDisplayDefault: false,
+  formulaOcrProvider: "openai",
+  formulaOcrProfiles: "{}",
+  formulaOcrEndpoint: DEFAULT_OCR_ENDPOINTS.openai,
+  formulaOcrApiKey: "",
+  formulaOcrModel: "gpt-4o-mini",
+  formulaOcrPix2TextAutoStart: true,
+  formulaOcrPix2TextPath: "",
   enableWordMathCopy: true,
   enableNoteToAiSync: true,
   enableAiCapture: true,
@@ -27,17 +40,58 @@ const DEFAULT_PREFS: SideNotesPrefs = {
   codeLangMap: "{}",
 };
 
+function validPref(name: keyof SideNotesPrefs, value: unknown) {
+  if (name === "formulaOcrProvider") return value === "openai" || value === "simpletex" || value === "pix2text";
+  return typeof value === typeof DEFAULT_PREFS[name];
+}
+
 export function getPref<K extends keyof typeof DEFAULT_PREFS>(name: K): typeof DEFAULT_PREFS[K] {
   const fallback = DEFAULT_PREFS[name];
   try {
     const value = env.Zotero.Prefs.get(PREF_BRANCH + name, true);
-    if (typeof value === typeof fallback) return value;
+    if (validPref(name, value)) return value;
   } catch {}
   return fallback;
 }
 
 export function setPref<K extends keyof typeof DEFAULT_PREFS>(name: K, value: typeof DEFAULT_PREFS[K]) {
-  env.Zotero.Prefs.set(PREF_BRANCH + name, value, true);
+  if (validPref(name, value)) env.Zotero.Prefs.set(PREF_BRANCH + name, value, true);
+}
+
+export function flushPrefs() {
+  try { env.Services?.prefs?.savePrefFile?.(null); }
+  catch (error) { env.Zotero?.logError?.(error); }
+}
+
+type OcrProfiles = Partial<Record<FormulaOcrProvider, {
+  endpoint?: string;
+  model?: string;
+  keys?: Record<string, string>;
+}>>;
+
+export function readOcrProfiles(): OcrProfiles {
+  const profiles: OcrProfiles = {};
+  let data;
+  try { data = JSON.parse(getPref("formulaOcrProfiles")); } catch { return profiles; }
+  for (const provider of Object.keys(DEFAULT_OCR_ENDPOINTS) as FormulaOcrProvider[]) {
+    const profile = data?.[provider];
+    if (!profile || typeof profile !== "object" || Array.isArray(profile)) continue;
+    const { endpoint, model, keys } = profile;
+    profiles[provider] = {
+      ...(typeof endpoint === "string" && { endpoint }),
+      ...(typeof model === "string" && { model }),
+      ...(keys && typeof keys === "object" && !Array.isArray(keys) && {
+        keys: Object.fromEntries(Object.entries(keys).filter(
+          ([url, key]) => url && typeof key === "string" && key
+        )),
+      }),
+    };
+  }
+  return profiles;
+}
+
+export function writeOcrProfiles(profiles: OcrProfiles) {
+  setPref("formulaOcrProfiles", JSON.stringify(profiles));
 }
 
 export function readFloatRect(): FloatRect {

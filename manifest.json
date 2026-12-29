@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Zotero Side Notes",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "Side-by-side companion notes workspace for Zotero.",
   "author": "FanlicyCMRX",
   "homepage_url": "https://github.com/FanlicyCMRX/zotero-side-notes",

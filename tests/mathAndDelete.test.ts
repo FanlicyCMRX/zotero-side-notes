@@ -548,11 +548,17 @@ test("interactive MathML maps raw UTF-16 offsets and preserves clean export mark
 
 // Minimal DOM for the delegated preview events. Read the actual emitted tag
 // hierarchy so expansion and rerendering exercise the parser's source spans.
-function previewFixture() {
+function previewFixture(value = "\\frac{x+y}{2}") {
   class Part extends EventTarget {
     children: Part[] = [];
     parentElement: Part | null = null;
     attrs = new Map<string, string>();
+    style = { left: "", top: "", height: "" };
+    hidden = false;
+    scrollLeft = 0;
+    scrollTop = 0;
+    rect = { left: 40, top: 20, width: 10, height: 22 };
+    getBoundingClientRect() { return this.rect; }
     className = "";
     classes = new Set<string>();
     classList = {
@@ -580,7 +586,13 @@ function previewFixture() {
     querySelectorAll(s: string): Part[] {
       return this.children.flatMap(c => [...(c.matches(s) ? [c] : []), ...c.querySelectorAll(s)]);
     }
-    focus() { doc.activeElement = this; }
+    focus() {
+      if (doc.activeElement === this) return;
+      doc.activeElement.fire("blur");
+      doc.activeElement = this;
+      this.fire("focus");
+    }
+    blur() { this.fire("blur"); doc.activeElement = new Part("body"); }
     setSelectionRange(a: number, b: number) { this.selectionStart = a; this.selectionEnd = b; }
     select() { this.setSelectionRange(0, this.value.length); }
     fire(type: string, target = this, props = {}) {
@@ -610,7 +622,7 @@ function previewFixture() {
     }
   }
   const composer = new Part("textarea");
-  composer.value = "\\frac{x+y}{2}";
+  composer.value = value;
   const doc = {
     activeElement: composer, createElementNS: (_: string, name: string) => new Part(name),
     importNode: (node: Part) => node,
@@ -621,56 +633,216 @@ function previewFixture() {
     onComposerChange: () => changes.push(composer.value),
   });
   const find = (s: string) => (preview.el as unknown as Part).querySelectorAll(s)[0];
-  const input = find("input"), stage = find(".zsn-mp-preview-stage");
-  function type(value: string) { input.value = value; input.fire("input"); }
-  return { preview, composer, changes, doc, find, input, stage, type };
+  const stage = find(".zsn-mp-preview-stage");
+  const key = (key: string, props = {}) => stage.fire("keydown", stage, { key, ...props });
+  const selection = () => [composer.selectionStart, composer.selectionEnd];
+  const click = (node = stage, clientX = 41) => stage.fire("click", node, { clientX });
+  return { preview, composer, changes, doc, find, stage, key, selection, click };
 }
 
-test("inline edits splice live, expand after rerender, preserve braces on delete and revert on Escape", () => {
-  const { preview, composer, changes, doc, find, input, stage, type } = previewFixture();
-  assert.equal(preview.applyTemplate("z"), false);
-  stage.fire("mouseover", find("mi"));
-  assert.equal(find("mi").getAttribute("title"), "x");
-  stage.fire("click", find("mi"));
-  assert.equal(doc.activeElement, input);
-  assert.equal(input.value, "x");
-  type("ab");
-  type("abc");
-  assert.equal(composer.value, "\\frac{abc+y}{2}");
-  assert.deepEqual([composer.selectionStart, composer.selectionEnd], [6, 9]);
-  input.select();
-  assert.ok(preview.applyTemplate("\\sqrt{$1}"));
-  assert.equal(composer.value, "\\frac{\\sqrt{abc}+y}{2}");
-  assert.equal(find(".zsn-mp-node-active").localName, "msqrt");
-  find("button").fire("click");
-  assert.equal(input.value, "\\sqrt{abc}+y");
-  assert.ok(input.fire("keydown", input, { key: "Escape" }));
-  assert.equal(composer.value, "\\frac{x+y}{2}");
-  assert.equal(doc.activeElement, composer);
-  stage.fire("dblclick", find("mi"));
-  assert.equal(input.value, "x+y");
-  find(".zsn-danger").fire("click");
-  assert.equal(composer.value, "\\frac{}{2}");
-  assert.equal(changes.at(-1), composer.value);
-  assert.equal(preview.isInlineEditing(), false);
-  preview.destroy();
-  stage.fire("click", find("mn"));
-  assert.equal(preview.isInlineEditing(), false);
+test("visual caret hits both halves, empty slots and margins using stage scroll coordinates", t => {
+  const { preview, doc, stage, find, click, selection, key, composer } = previewFixture("\\frac{x}{}");
+  t.after(preview.destroy);
+  assert.equal(find("input"), undefined);
+  assert.equal(stage.getAttribute("role"), "textbox");
+  assert.equal(stage.getAttribute("aria-label"), "可视化公式编辑区");
+  const caret = find(".zsn-mp-visual-caret");
+  assert.ok(caret.hidden);
+  stage.rect = { left: 5, top: 10, width: 120, height: 40 };
+  stage.scrollLeft = 3;
+  stage.scrollTop = 1;
+  const x = find("mi");
+  stage.fire("mouseover", x);
+  assert.equal(x.getAttribute("title"), "x");
+  assert.ok(x.classes.has("zsn-mp-node-hover"));
+  click(x);
+  assert.equal(doc.activeElement, stage);
+  assert.deepEqual(selection(), [6, 6]);
+  assert.equal(caret.hidden, false);
+  assert.deepEqual(caret.style, { left: "38px", top: "11px", height: "22px" });
+  click(x, 49);
+  assert.deepEqual(selection(), [7, 7]);
+  assert.equal(caret.style.left, "48px");
+  click(stage, 8);
+  assert.deepEqual(selection(), [0, 0]);
+  click(stage, 115);
+  assert.deepEqual(selection(), [10, 10]);
+  click(find('[data-zsn-inner-start="9"]'));
+  assert.deepEqual(selection(), [9, 9]);
+  key("2");
+  assert.equal(composer.value, "\\frac{x}{2}");
 });
 
-test("preview follows caret, navigates leaves and appends in the empty area", () => {
-  const { composer, input, stage, type, find, preview } = previewFixture();
+test("double click selects one token, action chips expand to the parent and delete the range", t => {
+  const { preview, changes, composer, find, stage, selection, doc } = previewFixture("x+\\sqrt{a}");
+  t.after(preview.destroy);
+  const actions = find(".zsn-mp-preview-actions");
+  assert.ok(actions.hidden);
+  const x = find("mi");
+  stage.fire("dblclick", x);
+  assert.deepEqual(selection(), [0, 1]);
+  assert.equal(find(".zsn-mp-node-selected"), x);
+  assert.equal(actions.hidden, false);
+  const expand = find(".zsn-mp-preview-act-btn");
+  assert.ok(expand.fire("mousedown", expand, { button: 0 }));
+  expand.fire("click");
+  assert.deepEqual(selection(), [0, 10]);
+  assert.equal(find(".zsn-mp-node-selected").localName, "mrow");
+  find(".zsn-danger").fire("click");
+  assert.equal(composer.value, "");
+  assert.deepEqual(selection(), [0, 0]);
+  assert.ok(actions.hidden);
+  assert.equal(doc.activeElement, stage);
+  assert.deepEqual(changes, [""]);
+});
+
+test("visual typing, wrapping, paste, IME and Escape preserve the correct selection", t => {
+  const { preview, composer, stage, click, find, key, selection } = previewFixture("x+y");
+  t.after(preview.destroy);
+  assert.equal(preview.applyTemplate("z"), false);
+  click(find("mi"), 49);
+  assert.equal(key("a", { isComposing: true }), false);
+  assert.equal(key("a", { keyCode: 229 }), false);
+  assert.equal(key("s", { altKey: true }), false);
+  assert.ok(key("i"));
+  assert.equal(composer.value, "xi+y");
+  assert.ok(preview.applyTemplate("\\alpha"));
+  assert.equal(composer.value, "xi\\alpha+y");
+  stage.fire("dblclick", find("mi"));
+  assert.ok(preview.applyTemplate("\\sqrt{$1}"));
+  assert.equal(composer.value, "\\sqrt{x}i\\alpha+y");
+  stage.fire("dblclick", find("mi"));
+  const paste = (data: object) => stage.fire("paste", stage, { clipboardData: { getData: () => "ab", ...data } });
+  assert.equal(paste({ files: [{ type: "image/png" }] }), false);
+  assert.equal(paste({ items: [{ type: "image/jpeg" }] }), false);
+  assert.deepEqual(selection(), [6, 7]);
+  assert.ok(paste({}));
+  assert.equal(composer.value, "\\sqrt{ab}i\\alpha+y");
+  assert.deepEqual(selection(), [8, 8]);
+  stage.fire("dblclick", find("mi"));
+  key("r");
+  assert.equal(composer.value, "\\sqrt{rb}i\\alpha+y");
+  stage.fire("dblclick", find("mi"));
+  assert.ok(key("Escape"));
+  assert.ok(preview.isInlineEditing());
+  assert.deepEqual(selection(), [7, 7]);
+  assert.equal(key("Escape"), false);
+  assert.equal(preview.isInlineEditing(), false);
+  assert.ok(find(".zsn-mp-visual-caret").hidden);
+  assert.equal(preview.applyTemplate("x"), false);
+});
+
+test("IME commits once and the legacy closeInlineEditor(true) restores the initial draft", t => {
+  const { composer, changes, stage, click, key, preview } = previewFixture("x");
+  t.after(preview.destroy);
+  click();
+  assert.equal(key("w", { isComposing: true }), false);
+  stage.fire("compositionend", stage, { data: "文" });
+  assert.ok(stage.fire("beforeinput", stage, { data: "文" }));
+  assert.deepEqual(changes, ["x文"]);
+  preview.closeInlineEditor(true);
+  assert.equal(preview.isInlineEditing(), false);
+  assert.equal(composer.value, "x");
+});
+
+test("atomic deletion handles commands, empty pairs, astral characters and selected ranges", t => {
+  for (const token of ["\\alpha", "{}", "[]", "()", "𝛹", "3"]) {
+    const { preview, composer, click, key } = previewFixture(token);
+    t.after(preview.destroy);
+    click();
+    key("Backspace");
+    assert.equal(composer.value, "", token);
+    key("z", { ctrlKey: true });
+    key("Home");
+    key("Delete");
+    assert.equal(composer.value, "", token);
+  }
+  const { preview, composer, stage, click, find, key } = previewFixture("a{}b");
+  t.after(preview.destroy);
+  click(find('[data-zsn-inner-start="2"]'));
+  key("Backspace");
+  assert.equal(composer.value, "ab");
+  stage.fire("dblclick", find("mi"));
+  key("Delete");
+  assert.equal(composer.value, "b");
+});
+
+test("arrows, Shift ranges and Tab navigate visual tokens and empty arguments in source order", t => {
+  const { preview, selection, click, key, find } = previewFixture("\\alpha+\\frac{}{}");
+  t.after(preview.destroy);
+  click(find("mi"));
+  key("ArrowRight");
+  assert.deepEqual(selection(), [6, 6]);
+  key("ArrowLeft", { shiftKey: true });
+  assert.deepEqual(selection(), [0, 6]);
+  key("ArrowRight", { shiftKey: true });
+  assert.deepEqual(selection(), [6, 6]);
+  key("Tab");
+  assert.deepEqual(selection(), [13, 13]);
+  key("Tab");
+  assert.deepEqual(selection(), [15, 15]);
+  key("Tab", { shiftKey: true });
+  assert.deepEqual(selection(), [13, 13]);
+  key("ArrowLeft");
+  assert.deepEqual(selection(), [7, 7]);
+  key("End", { shiftKey: true });
+  assert.deepEqual(selection(), [7, 16]);
+  key("Home");
+  assert.deepEqual(selection(), [0, 0]);
+  key("End");
+  assert.equal(key("Tab"), false);
+  key("Home", { shiftKey: true });
+  assert.deepEqual(selection(), [0, 16]);
+});
+
+test("composer and visual history share snapshots, selection sync and undo/redo", t => {
+  const { preview, composer, selection, click, find, key } = previewFixture();
+  t.after(preview.destroy);
   composer.setSelectionRange(11, 11);
   composer.fire("keyup");
   assert.equal(find(".zsn-mp-node-active").localName, "mn");
-  stage.fire("click", find("mi"));
-  input.fire("keydown", input, { key: "Tab" });
-  assert.equal(input.value, "+");
-  input.fire("keydown", input, { key: "Tab", shiftKey: true });
-  assert.equal(input.value, "x");
-  input.fire("keydown", input, { key: "Enter" });
-  stage.fire("click");
-  type("+1");
-  assert.equal(composer.value, "\\frac{x+y}{2}+1");
+  click(find("mi"));
+  key("Tab");
+  assert.deepEqual(selection(), [7, 7]);
+  key("a");
+  assert.equal(composer.value, "\\frac{xa+y}{2}");
+  composer.focus();
+  assert.ok(find(".zsn-mp-visual-caret").hidden);
+  composer.fire("beforeinput");
+  composer.value = "b";
+  composer.setSelectionRange(1, 1);
+  composer.fire("input");
+  click();
+  key("z", { metaKey: true });
+  assert.equal(composer.value, "\\frac{xa+y}{2}");
+  assert.deepEqual(selection(), [8, 8]);
+  key("z", { ctrlKey: true });
+  assert.equal(composer.value, "\\frac{x+y}{2}");
+  key("y", { ctrlKey: true });
+  assert.equal(composer.value, "\\frac{xa+y}{2}");
+  key("Z", { metaKey: true, shiftKey: true });
+  assert.equal(composer.value, "b");
+  composer.focus();
+  composer.fire("keydown", composer, { key: "z", ctrlKey: true });
+  assert.equal(composer.value, "\\frac{xa+y}{2}");
+});
+
+test("destroy clears blink timer and removes delegated and composer listeners", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { preview, composer, stage, click, find, key } = previewFixture("x");
+  click();
+  const caret = find(".zsn-mp-visual-caret");
+  assert.ok(caret.classes.has("zsn-mp-caret-moving"));
+  t.mock.timers.tick(200);
+  assert.equal(caret.classes.has("zsn-mp-caret-moving"), false);
+  key("Home");
+  const clear = t.mock.method(globalThis, "clearTimeout");
   preview.destroy();
+  assert.equal(clear.mock.callCount(), 1);
+  click(find("mi"));
+  assert.equal(preview.isInlineEditing(), false);
+  assert.equal(key("x"), false);
+  assert.equal(composer.value, "x");
+  assert.equal(composer.fire("keydown", composer, { key: "z", ctrlKey: true }), false);
+  assert.equal(stage.fire("mousedown", stage, { button: 0 }), false);
 });

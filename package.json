@@ -1,7 +1,7 @@
 {
   "name": "zotero-side-notes",
-  "version": "1.1.0",
-  "description": "Left-side native companion note workspace for Zotero 7–11 with dual-note split & linking, live visual LaTeX equations, PPT-style image annotation, and Typora-style syntax-highlighted code blocks.",
+  "version": "2.0.0",
+  "description": "Left-side native companion note workspace for Zotero 7–11 with Word-style visual LaTeX editing, on-demand formula OCR, Word OMML equation copy, Word-style image layout, dual-note split & linking, and syntax-highlighted code blocks.",
   "author": "FanlicyCMRX",
   "license": "MIT",
   "repository": {

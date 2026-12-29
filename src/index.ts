@@ -1,4 +1,6 @@
 import { CleanupManager } from "./lifecycle/cleanupManager";
+import { stopManagedPix2TextServer } from "./math/pix2textServer";
+import { getPref } from "./prefs";
 import { createWindowController } from "./pane/windowController";
 import { initPreferencesPane } from "./preferences";
 import { PLUGIN_ID } from "./types";
@@ -13,6 +15,10 @@ let stopped = false;
 let prefPaneId: string | null = null;
 
 function syncPrefs() {
+  if (stopped) return;
+  if (getPref("formulaOcrProvider") !== "pix2text" || !getPref("formulaOcrPix2TextAutoStart")) {
+    void stopManagedPix2TextServer();
+  }
   for (const controller of windows.values()) {
     try { controller.syncPrefs(); } catch (error) { z.logError?.(error); }
   }
@@ -85,6 +91,7 @@ function shutdown() {
     try { controller.saveSync(); } catch (error) { z.logError(error); }
   }
   for (const win of windows.keys()) unload(win);
+  void stopManagedPix2TextServer();
   cleanup.runAll();
   delete z.SideNotes;
   delete env.ZoteroSideNotes;

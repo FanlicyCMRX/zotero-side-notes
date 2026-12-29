@@ -31,6 +31,8 @@
                    aria-controls="zsn-pref-panel-workspace" aria-selected="true">工作区与窗口</html:button>
       <html:button id="zsn-pref-tab-writing" type="button" class="zsn-pref-tab" role="tab" data-tab="writing"
                    aria-controls="zsn-pref-panel-writing" aria-selected="false">写作与联动</html:button>
+      <html:button id="zsn-pref-tab-ocr" type="button" class="zsn-pref-tab" role="tab" data-tab="ocr"
+                   aria-controls="zsn-pref-panel-ocr" aria-selected="false">公式识别</html:button>
       <html:button id="zsn-pref-tab-code" type="button" class="zsn-pref-tab" role="tab" data-tab="code"
                    aria-controls="zsn-pref-panel-code" aria-selected="false">代码与语法</html:button>
       <html:button id="zsn-pref-tab-shortcuts" type="button" class="zsn-pref-tab" role="tab" data-tab="shortcuts"
@@ -136,6 +138,77 @@
       </html:section>
     </html:div>
 
+    <html:div id="zsn-pref-panel-ocr" class="zsn-pref-panel zsn-hidden" hidden="hidden" role="tabpanel"
+              data-panel="ocr" aria-labelledby="zsn-pref-tab-ocr">
+      <html:section class="zsn-pref-card">
+        <html:div class="zsn-pref-card-head">
+          <html:h3 class="zsn-pref-section-title">公式截图识别 (OCR)</html:h3>
+        </html:div>
+        <html:div class="zsn-pref-row zsn-pref-select-row">
+          <html:span class="zsn-pref-row-body">
+            <html:span class="zsn-pref-label">识别服务</html:span>
+            <html:span class="zsn-pref-desc">框选、粘贴或拖入的图片会发送到下方地址。测试连接会发送内置示例图，可能消耗一次识别额度。</html:span>
+          </html:span>
+          <html:div id="zsn-pref-ocr-provider" class="zsn-pref-segment" role="radiogroup" aria-label="识别服务">
+            <html:button id="zsn-pref-ocr-provider-openai" type="button" class="zsn-pref-seg-btn" role="radio" data-provider="openai">OpenAI 兼容</html:button>
+            <html:button id="zsn-pref-ocr-provider-simpletex" type="button" class="zsn-pref-seg-btn" role="radio" data-provider="simpletex">SimpleTex</html:button>
+            <html:button id="zsn-pref-ocr-provider-pix2text" type="button" class="zsn-pref-seg-btn" role="radio" data-provider="pix2text">Pix2Text</html:button>
+          </html:div>
+        </html:div>
+        <html:div class="zsn-pref-ocr-fields">
+          <html:div id="zsn-pref-ocr-presets" class="zsn-pref-row zsn-pref-ocr-presets">
+            <html:span class="zsn-pref-desc">快速填入：</html:span>
+            <html:button type="button" class="zsn-pref-preset-chip" data-preset="ollama">Ollama 本地</html:button>
+            <html:button type="button" class="zsn-pref-preset-chip" data-preset="zhipu">智谱免费 GLM-4V</html:button>
+            <html:button type="button" class="zsn-pref-preset-chip" data-preset="openai">OpenAI</html:button>
+          </html:div>
+          <html:div class="zsn-pref-row zsn-pref-field-row">
+            <html:label class="zsn-pref-label" for="zsn-pref-ocr-endpoint">服务地址</html:label>
+            <html:input id="zsn-pref-ocr-endpoint" type="url" class="zsn-pref-input" spellcheck="false" />
+          </html:div>
+          <html:div class="zsn-pref-row zsn-pref-field-row">
+            <html:span class="zsn-pref-row-body">
+              <html:label class="zsn-pref-label" for="zsn-pref-ocr-apikey">API Key</html:label>
+              <html:span class="zsn-pref-desc">当前服务的密钥保存在本机 Zotero 偏好设置中，未加密。</html:span>
+            </html:span>
+            <html:input id="zsn-pref-ocr-apikey" type="password" class="zsn-pref-input" autocomplete="off" />
+          </html:div>
+          <html:div id="zsn-pref-ocr-model-row" class="zsn-pref-row zsn-pref-field-row">
+            <html:label class="zsn-pref-label" for="zsn-pref-ocr-model">视觉模型</html:label>
+            <html:input id="zsn-pref-ocr-model" type="text" class="zsn-pref-input" placeholder="gpt-4o-mini" spellcheck="false" />
+          </html:div>
+        </html:div>
+        <html:div id="zsn-pref-ocr-p2t-box" class="zsn-pref-p2t-box" hidden="hidden">
+          <html:div class="zsn-pref-row zsn-pref-toggle-row">
+            <html:span class="zsn-pref-row-body">
+              <html:label class="zsn-pref-label" for="zsn-pref-ocr-p2t-autostart">自动启动本地服务</html:label>
+              <html:span class="zsn-pref-desc">打开公式助手时自动按需启动并预热，闲置 5 分钟或退出 Zotero 时自动停止。</html:span>
+            </html:span>
+            <html:input id="zsn-pref-ocr-p2t-autostart" type="checkbox" class="zsn-pref-switch" />
+          </html:div>
+          <html:div class="zsn-pref-row zsn-pref-field-row">
+            <html:label class="zsn-pref-label" for="zsn-pref-ocr-p2t-path">p2t 可执行文件</html:label>
+            <html:div class="zsn-pref-p2t-path-wrap">
+              <html:input id="zsn-pref-ocr-p2t-path" type="text" class="zsn-pref-input" placeholder="留空自动探测" spellcheck="false" />
+              <html:button id="zsn-pref-ocr-p2t-detect" type="button" class="zsn-pref-btn zsn-pref-btn-sm">自动探测</html:button>
+            </html:div>
+          </html:div>
+          <html:div class="zsn-pref-p2t-bar">
+            <html:span id="zsn-pref-ocr-p2t-badge" class="zsn-pref-p2t-badge zsn-is-stopped" role="status">未启动</html:span>
+            <html:div class="zsn-pref-p2t-actions">
+              <html:button id="zsn-pref-ocr-p2t-start" type="button" class="zsn-pref-btn zsn-pref-btn-sm">启动服务</html:button>
+              <html:button id="zsn-pref-ocr-p2t-stop" type="button" class="zsn-pref-btn zsn-pref-btn-sm">停止</html:button>
+              <html:button id="zsn-pref-ocr-p2t-copy-cmd" type="button" class="zsn-pref-btn zsn-pref-btn-sm">复制安装命令</html:button>
+            </html:div>
+          </html:div>
+        </html:div>
+        <html:div class="zsn-pref-ocr-actions">
+          <html:button id="zsn-pref-ocr-test" type="button" class="zsn-pref-btn">测试连接</html:button>
+          <html:span id="zsn-pref-ocr-status" class="zsn-pref-status" role="status"></html:span>
+        </html:div>
+      </html:section>
+    </html:div>
+
     <html:div id="zsn-pref-panel-code" class="zsn-pref-panel zsn-hidden" hidden="hidden" role="tabpanel"
               data-panel="code" aria-labelledby="zsn-pref-tab-code">
       <html:section class="zsn-pref-card">
@@ -198,6 +271,10 @@
             <html:span class="zsn-pref-kbd-keys"><html:kbd class="zsn-pref-kbd">Alt+M</html:kbd> / <html:kbd class="zsn-pref-kbd">Ctrl+Shift+M</html:kbd></html:span>
           </html:div>
           <html:div class="zsn-pref-kbd-item">
+            <html:span class="zsn-pref-kbd-name">截图识别公式</html:span>
+            <html:span class="zsn-pref-kbd-keys"><html:kbd class="zsn-pref-kbd">Alt+S</html:kbd> / <html:kbd class="zsn-pref-kbd">Ctrl+V</html:kbd></html:span>
+          </html:div>
+          <html:div class="zsn-pref-kbd-item">
             <html:span class="zsn-pref-kbd-name">插入/编辑代码块</html:span>
             <html:span class="zsn-pref-kbd-keys"><html:kbd class="zsn-pref-kbd">Alt+K</html:kbd> / <html:kbd class="zsn-pref-kbd">Ctrl+Shift+K</html:kbd></html:span>
           </html:div>
@@ -225,6 +302,7 @@
           <html:span class="zsn-pref-feature-pill">双笔记分屏互链</html:span>
           <html:span class="zsn-pref-feature-pill">Word 式图文环绕</html:span>
           <html:span class="zsn-pref-feature-pill">可视化 LaTeX 公式</html:span>
+          <html:span class="zsn-pref-feature-pill">截图公式 OCR 识别</html:span>
           <html:span class="zsn-pref-feature-pill">Word 原生公式复制</html:span>
           <html:span class="zsn-pref-feature-pill">PPT 级图片标注</html:span>
           <html:span class="zsn-pref-feature-pill">TCAD / DFT 代码高亮</html:span>
