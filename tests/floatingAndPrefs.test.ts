@@ -907,3 +907,13 @@ test("native controls sync every change, re-sync on showing, and reset layout in
   assert.equal(getPref("folderListHeight"), 0);
   assert.equal(getElementById("zsn-pref-reset-status").textContent, "已恢复默认窗口布局");
 });
+
+test("preferences pane version pill stays in sync with manifest.json and package.json", () => {
+  const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  const markup = readFileSync("chrome/content/preferences.xhtml", "utf8");
+  assert.equal(manifest.version, pkg.version);
+  const match = markup.match(/class="zsn-pref-version-pill">([^<]+)</);
+  assert.ok(match, "preferences.xhtml should contain .zsn-pref-version-pill");
+  assert.equal(match[1], `v${manifest.version}`);
+});

@@ -93,6 +93,7 @@ Zotero Side Notes 把笔记栏搬到 PDF 左侧，和论文、右侧 AI 同屏�
 |---|---|
 | `Alt + Shift + N` | 展开 / 折叠左侧伴读笔记栏 |
 | `Alt + M` / `Ctrl + Shift + M` | 呼出原生公式框 / 配合顶栏 `Σ` 浮动公式助手可视化编辑与 OCR 识别 |
+| `Alt + S` / `Ctrl + V` | 在公式助手中框选截图或粘贴图片识别公式 (OCR) |
 | `Alt + K` / `Ctrl + Shift + K` | 呼出 `</>` Typora 风格高亮代码块助手 |
 | `Ctrl + Shift + I` | 将右侧栏当前选中的文本一键写入左侧笔记 |
 | `Ctrl + Enter` | 在公式助手 / 代码块助手中确认插入 |
